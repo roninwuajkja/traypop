@@ -1,0 +1,49 @@
+traypop 0.1.0 — panel desplegable para los bordes de Windows 11
+================================================================
+
+traypop ya está instalado en tu cuenta de usuario.
+
+CÓMO SE USA
+-----------
+Al arrancar, traypop queda OCULTO: no verás ninguna barra ni icono.
+Pasa el ratón por uno de estos bordes de la pantalla:
+
+  - borde superior (mitad izquierda o mitad derecha)
+  - borde izquierdo (mitad superior o mitad inferior)
+  - borde derecho (mitad superior o mitad inferior)
+
+El panel se abrirá junto a esa zona con una animación; al retirar el ratón
+se cerrará solo. Dentro del panel tienes red, rendimiento, audio, reloj,
+multimedia y perfiles.
+
+  - Botón de ajustes (icono de deslizadores, arriba a la derecha): cambia
+    las zonas activas, el grosor, la animación y las boxs de información.
+  - Clic derecho: menú (recargar configuración, configurar panel, abrir
+    config.toml, salir).
+  - Rueda dentro del panel: desplaza las boxs si no caben.
+
+MODO BARRA CLÁSICA
+------------------
+Si prefieres una barra siempre visible en la esquina inferior derecha,
+desactiva las zonas en Ajustes o pon `enabled = false` en la sección
+[hotzones] de tu configuración.
+
+ARCHIVOS
+--------
+  - Programa:        %LOCALAPPDATA%\Programs\traypop\traypop.exe
+  - Configuración:   %APPDATA%\traypop\config.toml  (se crea al arrancar)
+  - Ajustes de UI:   %APPDATA%\traypop\config.ui.toml
+  - Plantilla:       %LOCALAPPDATA%\Programs\traypop\config.example.toml
+
+DESINSTALAR
+-----------
+Configuración de Windows > Aplicaciones > Aplicaciones instaladas > traypop >
+Desinstalar. Se eliminan el programa, los accesos directos y la carpeta de
+configuración %APPDATA%\traypop.
+
+NOTA
+----
+El ejecutable no está firmado con un certificado de código, así que Windows
+SmartScreen puede mostrar un aviso la primera vez ("Más información" >
+"Ejecutar de todas formas"). El código fuente es abierto (MIT) y las
+versiones se publican en https://github.com/roninwuajkja/traypop/releases

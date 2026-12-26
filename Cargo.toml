@@ -1,0 +1,65 @@
+[package]
+name = "traypop"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Panel desplegable para Windows 11: zonas sensibles en los bordes que abren red, rendimiento, audio, reloj, multimedia y perfiles"
+license = "MIT"
+repository = "https://github.com/roninwuajkja/traypop"
+readme = "README.md"
+publish = false
+
+[build-dependencies]
+winresource = "0.1"
+
+[dependencies]
+# Render GPU (OpenGL via glutin). Sin wgpu, accesskit, clipboard ni backend web.
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts"] }
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+serde = { version = "1.0.230", default-features = false, features = ["std", "derive"] }
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde"] }
+notify = { version = "9.0.1", default-features = false }
+raw-window-handle = "0.6.2"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101.0", default-features = false, features = [
+    "std",
+    "Foundation",
+    "Foundation_Collections",
+    "Media_Control",
+    "Media_MediaProperties",
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_NetworkManagement_WiFi",
+    "Win32_Networking_WinSock",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Console",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Performance",
+    "Win32_System_ProcessStatus",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Controls",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "unwind" # imprescindible para ejecutar Drop / restaurar la bandeja ante un panic
+strip = "symbols"

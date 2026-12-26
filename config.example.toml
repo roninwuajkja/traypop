@@ -1,0 +1,140 @@
+# traypop — configuración
+# Se recarga en caliente al guardar (debounce de ~180 ms).
+# Los ajustes de [hotzones], [animation] y [modules] cambiados desde la pantalla de
+# Ajustes de la app se guardan en un archivo aparte junto a este: config.ui.toml
+# (misma ruta con extensión .ui.toml). Ese sidecar tiene prioridad mientras exista;
+# bórralo si quieres volver a controlar esas secciones sólo desde este archivo.
+# Colores: "#RRGGBB" o "#RRGGBBAA" (RRGGBBAA).
+
+[window]
+# "work_area": esquina inferior derecha del escritorio útil (queda sobre la barra de tareas).
+# "screen":    esquina inferior derecha de la pantalla. Úsalo junto a hide_tray = true
+#              para ocupar el hueco de la bandeja del sistema.
+anchor = "work_area"
+margin_x = 10.0
+margin_y = 8.0
+width = 640.0
+height = 64.0
+# Fondo acrílico nativo de Windows 11 (DWM system backdrop). Si es false se usa
+# transparencia RGBA real por píxel (panel_opacity) sin blur.
+acrylic = true
+# Oculta TrayNotifyWnd (reloj/iconos nativos) mientras la app esté viva.
+# Se restaura siempre al salir (cierre normal, panic o Ctrl+C).
+hide_tray = false
+# Evita robar el foco al hacer clic o girar la rueda (WS_EX_NOACTIVATE).
+no_activate = true
+
+[theme]
+background = "#080B10"
+# Velo oscuro que el overlay pinta SOBRE el material acrílico nativo (0 = acrílico puro).
+acrylic_wash = 0.42
+# Opacidad del propio panel cuando acrylic = false (transparencia RGBA real).
+panel_opacity = 0.88
+text = "#F4F7FB"
+muted = "#8D99A8"
+accent = "#4CC2FF"
+border = "#FFFFFF1F"
+surface_hover = "#FFFFFF0D"
+# Radio en puntos lógicos. Con acrylic = true la silueta la marca DWM:
+# 8 px redondeados (o rectos si corner_radius < 2). Con acrylic = false se respeta exacto.
+corner_radius = 12.0
+# Tipografía: preset ("segoe", "segoe-semibold", "cascadia", "consolas", "default")
+# o ruta absoluta/relativa a un .ttf/.otf.
+font_body = "segoe"
+font_display = "segoe-semibold"
+clock_size = 24.0
+date_size = 11.0
+volume_size = 21.0
+label_size = 9.0
+# Espaciado interno del panel y hueco entre módulos (puntos lógicos).
+padding_x = 6.0
+padding_y = 5.0
+module_gap = 4.0
+
+[modules]
+# Orden de izquierda a derecha. Quita una clave para ocultar ese módulo.
+# Disponibles: "net", "telemetry", "audio" (alias "volume"), "clock", "media", "profiles".
+# Los módulos "media" y "profiles" se ocultan solos si no hay sesión de medios o perfiles.
+order = ["net", "telemetry", "audio", "clock", "media", "profiles"]
+
+[clock]
+# Formato strftime de chrono. Añade %S para segundos; %V = semana ISO.
+format = "%H:%M"
+date_format = "%d/%m/%Y"
+show_date = true
+show_week = false
+
+[volume]
+# Paso por muesca de rueda (0.02 = 2 %, el paso nativo de Windows).
+scroll_step = 0.02
+# Frecuencia de sondeo del volumen maestro real (ms). Rango: 50–5000.
+poll_ms = 200
+
+[network]
+# Sondeo de adaptadores, IP, puerta de enlace y tráfico (ms). Rango: 250–10000.
+poll_ms = 1000
+
+[telemetry]
+# Métricas del indicador compacto (en este orden): "cpu", "ram", "gpu", "vram".
+metrics = ["cpu", "ram", "gpu"]
+# Sondeo de CPU/RAM/GPU (ms). Rango: 250–10000.
+poll_ms = 1000
+# Enumeración de procesos (ms). Más espaciada para reducir CPU en reposo. Rango: 500–30000.
+process_poll_ms = 2000
+# Número de procesos (por CPU y RAM) en el panel de detalle. Rango: 1–5.
+top_processes = 5
+
+[media]
+# Sondeo de Windows Media Session / SMTC (ms). Rango: 250–5000.
+poll_ms = 1000
+
+[behavior]
+# Oculta el widget y pausa los workers cuando una app está en pantalla completa.
+pause_on_fullscreen = true
+# Frecuencia de comprobación del primer plano (ms). Rango: 200–5000.
+fullscreen_check_ms = 1000
+
+[hotzones]
+# Zonas sensibles en los bordes del escritorio (como en el croquis): al pasar el ratón
+# por una de ellas se abre el panel con animación; al salir se cierra con animación.
+# Si enabled = false, la app usa la barra clásica siempre visible (con sus paneles).
+enabled = true
+# Grosor de cada franja sensible en puntos lógicos (1–40).
+thickness = 5.0
+# Zonas activas: top_left, top_right, left_top, left_bottom, right_top, right_bottom.
+zones = ["top_left", "top_right", "left_top", "left_bottom", "right_top", "right_bottom"]
+# Retardo mínimo antes de abrir (ms, 0–2000) para evitar aperturas por roces.
+open_delay_ms = 80
+# Tiempo que el ratón debe permanecer fuera del panel y de las zonas antes de cerrar (ms, 0–5000).
+close_delay_ms = 300
+
+[animation]
+# Animación de apertura/cierre del panel.
+enabled = true
+# Duración en ms (0–2000).
+duration_ms = 220
+# Estilo: "slide" (deslizar), "fade" (fundido) o "slide_fade" (deslizar + fundido).
+style = "slide_fade"
+# Curva: "linear", "ease_out_cubic", "ease_in_out_cubic" o "ease_out_back".
+easing = "ease_out_cubic"
+
+[drawer]
+# Ancho lógico del panel desplegable (300–640) y separación con los bordes (0–80).
+width = 420.0
+margin = 12.0
+
+# Perfiles rápidos de audio + pantalla. Clic en el módulo "profiles" alterna entre ellos.
+# `output_device` / `input_device` aceptan una subcadena del nombre (sin distinguir
+# mayúsculas) o el id del endpoint. `refresh_hz = 0` no toca la pantalla.
+#
+# [[profiles]]
+# name = "Escritorio"
+# output_device = "G733"
+# input_device = "Micrófono"
+# refresh_hz = 0
+# volume = 0.40
+#
+# [[profiles]]
+# name = "TV"
+# output_device = "HDMI"
+# refresh_hz = 60
