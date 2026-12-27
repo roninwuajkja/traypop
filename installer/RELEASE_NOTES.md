@@ -1,6 +1,6 @@
 ## traypop {{VERSION}}
 
-- Solo traypop cubre red, volumen, hora y fecha sin recortar la barra.
+- La barra nativa conserva todos sus iconos. Si se oculta automáticamente, permanece visible hasta salir de traypop.
 - Una sola instancia por sesión de Windows.
 - Los servicios de audio, red, multimedia y rendimiento dejan de sondear con el panel cerrado en modo zonas.
 - Las tarjetas resaltan al pasar el puntero. Los controles tienen un indicador de foco.

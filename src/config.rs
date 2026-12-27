@@ -18,8 +18,6 @@ pub struct Config {
     pub theme: ThemeConfig,
     /// Idioma de la interfaz y otras preferencias de la app.
     pub ui: UiConfig,
-    /// Convivencia con la bandeja del sistema de Windows.
-    pub tray: TrayConfig,
     /// Opciones de las cajas del panel (se editan con doble clic en cada caja).
     pub cards: CardsConfig,
     pub modules: ModulesConfig,
@@ -291,7 +289,6 @@ pub struct WindowConfig {
     pub width: f32,
     pub height: f32,
     pub acrylic: bool,
-    pub hide_tray: bool,
     pub no_activate: bool,
 }
 
@@ -304,7 +301,6 @@ impl Default for WindowConfig {
             width: 640.0,
             height: 64.0,
             acrylic: true,
-            hide_tray: false,
             no_activate: true,
         }
     }
@@ -782,41 +778,6 @@ pub struct UiConfig {
     pub language: UiLanguage,
 }
 
-/// Convivencia con la bandeja del sistema de Windows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TrayMode {
-    /// traypop + Windows y bandeja del sistema de Windows (por defecto).
-    #[default]
-    Both,
-    /// Solo traypop: oculta red, volumen y reloj mientras la app está abierta.
-    TraypopOnly,
-}
-
-impl TrayMode {
-    pub const ALL: [TrayMode; 2] = [Self::Both, Self::TraypopOnly];
-
-    pub const fn key(self) -> &'static str {
-        match self {
-            Self::Both => "both",
-            Self::TraypopOnly => "traypop_only",
-        }
-    }
-
-    pub const fn label(self, lang: Lang) -> &'static str {
-        match self {
-            Self::Both => tr(lang, "traypop + Windows", "traypop + Windows"),
-            Self::TraypopOnly => tr(lang, "Solo traypop", "Only traypop"),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(default)]
-pub struct TrayConfig {
-    pub mode: TrayMode,
-}
-
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct ProfileConfig {
@@ -897,8 +858,6 @@ pub fn ui_overrides_path(config_path: &Path) -> PathBuf {
 #[serde(default)]
 struct UiOverrides {
     ui: Option<UiConfig>,
-    tray: Option<TrayConfig>,
-    window: Option<WindowOverride>,
     cards: Option<CardsConfig>,
     clock: Option<ClockConfig>,
     hotzones: Option<HotZonesConfig>,
@@ -907,14 +866,6 @@ struct UiOverrides {
     media: Option<MediaConfig>,
     telemetry: Option<TelemetryConfig>,
     modules: Option<ModulesConfig>,
-}
-
-/// Subconjunto de `[window]` que la UI puede guardar en el sidecar (sin tocar
-/// anclaje, tamaño ni márgenes del TOML principal).
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct WindowOverride {
-    hide_tray: Option<bool>,
 }
 
 /// Aplica el sidecar de UI sobre `config` (si no existe, no hace nada).
@@ -930,14 +881,6 @@ pub fn apply_ui_overrides(config: &mut Config, config_path: &Path) -> Result<(),
     let mut merged = config.clone();
     if let Some(ui) = overrides.ui {
         merged.ui = ui;
-    }
-    if let Some(tray) = overrides.tray {
-        merged.tray = tray;
-    }
-    if let Some(window) = overrides.window
-        && let Some(hide_tray) = window.hide_tray
-    {
-        merged.window.hide_tray = hide_tray;
     }
     if let Some(cards) = overrides.cards {
         merged.cards = cards;
@@ -1009,12 +952,6 @@ pub fn save_ui_overrides(config_path: &Path, config: &Config) -> Result<(), Stri
 
     out.push_str("\n[ui]\n");
     let _ = writeln!(&mut out, "language = \"{}\"", config.ui.language.key());
-
-    out.push_str("\n[tray]\n");
-    let _ = writeln!(&mut out, "mode = \"{}\"", config.tray.mode.key());
-
-    out.push_str("\n[window]\n");
-    let _ = writeln!(&mut out, "hide_tray = {}", config.window.hide_tray);
 
     out.push_str("\n[cards]\n");
     let _ = writeln!(
@@ -1263,15 +1200,9 @@ refresh_hz = 60
     fn ui_language_resolution_and_defaults() {
         let cfg = Config::from_toml(DEFAULT_CONFIG_TOML).unwrap();
         assert_eq!(cfg.ui.language, UiLanguage::Auto);
-        assert_eq!(cfg.tray.mode, TrayMode::Both);
         assert!(!cfg.drawer.pinned);
         assert!(cfg.cards.network_details);
         assert!(cfg.media.show_when_paused);
-        assert_eq!(TrayMode::Both.key(), "both");
-        assert_eq!(TrayMode::TraypopOnly.key(), "traypop_only");
-        let only = Config::from_toml("[tray]\nmode = \"traypop_only\"\n").unwrap();
-        assert_eq!(only.tray.mode, TrayMode::TraypopOnly);
-        assert!(Config::from_toml("[tray]\nmode = \"windows\"\n").is_err());
         assert_eq!(UiLanguage::Auto.resolve(Lang::Es), Lang::Es);
         assert_eq!(UiLanguage::Auto.resolve(Lang::En), Lang::En);
         assert_eq!(UiLanguage::En.resolve(Lang::Es), Lang::En);
@@ -1311,8 +1242,6 @@ refresh_hz = 60
         base.animation.easing = Easing::EaseOutBack;
         base.drawer.pinned = true;
         base.ui.language = UiLanguage::En;
-        base.tray.mode = TrayMode::TraypopOnly;
-        base.window.hide_tray = true;
         base.cards.network_details = false;
         base.clock.format = "%H:%M:%S".to_owned();
         base.clock.show_week = true;
@@ -1326,8 +1255,6 @@ refresh_hz = 60
         let sidecar = std::fs::read_to_string(ui_overrides_path(&main)).unwrap();
         assert!(sidecar.contains("pinned = true"));
         assert!(sidecar.contains("language = \"en\""));
-        assert!(sidecar.contains("mode = \"traypop_only\""));
-        assert!(sidecar.contains("hide_tray = true"));
         assert!(sidecar.contains("network_details = false"));
         assert!(sidecar.contains("show_when_paused = false"));
         assert!(sidecar.contains("format = \"%H:%M:%S\""));
@@ -1344,8 +1271,6 @@ refresh_hz = 60
         assert_eq!(loaded.animation.easing, Easing::EaseOutBack);
         assert!(loaded.drawer.pinned);
         assert_eq!(loaded.ui.language, UiLanguage::En);
-        assert_eq!(loaded.tray.mode, TrayMode::TraypopOnly);
-        assert!(loaded.window.hide_tray);
         assert!(!loaded.cards.network_details);
         assert_eq!(loaded.clock.format, "%H:%M:%S");
         assert!(loaded.clock.show_week);
@@ -1390,18 +1315,17 @@ refresh_hz = 60
     }
 
     #[test]
-    fn sidecar_with_only_tray_keeps_language_from_main() {
+    fn obsolete_tray_options_are_ignored() {
         let dir = temp_case_dir("sidecar-tray");
         let main = dir.join("config.toml");
         std::fs::write(&main, "[ui]\nlanguage = \"en\"\n[tray]\nmode = \"both\"\n").unwrap();
         std::fs::write(
             ui_overrides_path(&main),
-            "# instalador\n[tray]\nmode = \"traypop_only\"\n",
+            "# instalador\n[window]\nhide_tray = true\n[tray]\nmode = \"traypop_only\"\n",
         )
         .unwrap();
         let loaded = load_existing(&main).unwrap();
         assert_eq!(loaded.ui.language, UiLanguage::En);
-        assert_eq!(loaded.tray.mode, TrayMode::TraypopOnly);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

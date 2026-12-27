@@ -2,7 +2,7 @@
 
 use eframe::egui::{Align2, CornerRadius, Rect, Stroke, StrokeKind, Ui, pos2, vec2};
 
-use crate::config::{AnimationStyle, Config, Easing, HotZone, ModuleKind, TrayMode, UiLanguage};
+use crate::config::{AnimationStyle, Config, Easing, HotZone, ModuleKind, UiLanguage};
 use crate::i18n::{Lang, tr};
 use crate::ui::theme::{Theme, body_font, display_font};
 use crate::ui::widgets::{self, BtnKind, truncate_text};
@@ -10,7 +10,6 @@ use crate::ui::widgets::{self, BtnKind, truncate_text};
 #[derive(Debug, Default)]
 pub struct SettingsActions {
     pub set_language: Option<UiLanguage>,
-    pub set_tray_mode: Option<TrayMode>,
     pub toggle_autostart: bool,
     pub reset_order: bool,
     pub confirm_reset: bool,
@@ -141,69 +140,6 @@ pub fn show(
         Theme::fade(theme.muted, 0.8),
     );
     y += 22.0;
-
-    // ---------------------------------------------------------------------
-    // Barra de tareas de Windows (y su bandeja)
-    // ---------------------------------------------------------------------
-    painter.text(
-        pos2(left, y + 8.0),
-        Align2::LEFT_CENTER,
-        tr(lang, "BANDEJA DEL SISTEMA", "SYSTEM TRAY"),
-        section_font.clone(),
-        Theme::fade(theme.muted, 0.95),
-    );
-    y += 24.0;
-    let tray_only = cfg.tray.mode == TrayMode::TraypopOnly || cfg.window.hide_tray;
-    let mut x = left;
-    for (index, mode) in TrayMode::ALL.iter().enumerate() {
-        let label = mode.label(lang);
-        let label_w = widgets::text_width(&painter, label, display_font(11.0)) + 20.0;
-        if x + label_w > right && x > left {
-            x = left;
-            y += 30.0;
-        }
-        let rect = Rect::from_min_size(pos2(x, y), vec2(label_w, 26.0));
-        let active = match mode {
-            TrayMode::Both => !tray_only,
-            TrayMode::TraypopOnly => tray_only,
-        };
-        let kind = if active {
-            BtnKind::ChipActive
-        } else {
-            BtnKind::Chip
-        };
-        if widgets::button(ui, ("set-tray-mode", index), rect, label, theme, kind).clicked() {
-            actions.set_tray_mode = Some(*mode);
-        }
-        x += label_w + 6.0;
-    }
-    y += 32.0;
-    let tray_note_font = body_font((theme.label_size + 1.0).max(9.0));
-    let tray_note_1 = tr(
-        lang,
-        "Solo traypop oculta red, volumen, hora y fecha.",
-        "Only traypop hides network, volume, time and date.",
-    );
-    let tray_note_2 = tr(
-        lang,
-        "Inicio y las aplicaciones siguen visibles.",
-        "Start and pinned apps stay visible.",
-    );
-    painter.text(
-        pos2(left, y + 2.0),
-        Align2::LEFT_CENTER,
-        widgets::truncate_text(&painter, tray_note_1, tray_note_font.clone(), width),
-        tray_note_font.clone(),
-        Theme::fade(theme.muted, 0.8),
-    );
-    painter.text(
-        pos2(left, y + 16.0),
-        Align2::LEFT_CENTER,
-        widgets::truncate_text(&painter, tray_note_2, tray_note_font.clone(), width),
-        tray_note_font,
-        Theme::fade(theme.muted, 0.8),
-    );
-    y += 32.0;
 
     // ---------------------------------------------------------------------
     // Zonas de apertura

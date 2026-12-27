@@ -6,9 +6,8 @@ Acerca el puntero a un borde superior o lateral habilitado. Haz doble clic
 en una tarjeta para ver sus detalles. Usa la chincheta para fijar el panel.
 En Ajustes puedes cambiar los bordes, el idioma y el inicio con Windows.
 
-Solo traypop oculta red, volumen y reloj en barras compatibles.
-Inicio y tus aplicaciones permanecen visibles. Para recuperar los iconos
-elige traypop + Windows o cierra traypop.
+Al abrir traypop, la barra de Windows permanece visible con todos sus iconos.
+Elige Salir para restaurar la ocultación automática.
 
 Tu configuración se conserva en %APPDATA%\traypop al desinstalar.
 
@@ -18,8 +17,7 @@ Move the pointer to an enabled top or side edge. Double-click a card
 for details. Pin the panel to keep it open. In Settings, you can change
 the active edges, language and startup preferences.
 
-Only traypop hides the network, volume and clock controls on compatible taskbars.
-Start and your apps stay visible. Choose traypop + Windows or exit
-traypop to restore notification icons.
+Opening traypop keeps the Windows taskbar visible with all its icons.
+Choose Quit to restore automatic hiding.
 
 Your settings remain in %APPDATA%\traypop after uninstalling.

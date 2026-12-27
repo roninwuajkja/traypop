@@ -1,35 +1,22 @@
+//! Native taskbar visibility, recovery for earlier releases and console shutdown.
 use std::{
     ffi::c_void,
-    sync::{
-        OnceLock,
-        atomic::{AtomicBool, AtomicIsize, Ordering},
-        mpsc,
-    },
-    time::{Duration, Instant},
+    sync::atomic::{AtomicBool, AtomicIsize, Ordering},
 };
 use windows::{
     Win32::{
-        Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
-        Graphics::Gdi::{
-            BeginPaint, CreateSolidBrush, DeleteObject, EndPaint, FillRect, GetDC, GetPixel,
-            PAINTSTRUCT, ReleaseDC, SetWindowRgn,
-        },
-        System::{
-            Com::{
-                CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
-                CoUninitialize,
-            },
-            Console::{
-                CTRL_BREAK_EVENT, CTRL_C_EVENT, CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT,
-                CTRL_SHUTDOWN_EVENT, SetConsoleCtrlHandler,
-            },
-            LibraryLoader::GetModuleHandleW,
+        Foundation::{HWND, LPARAM, WPARAM},
+        Graphics::Gdi::SetWindowRgn,
+        System::Console::{
+            CTRL_BREAK_EVENT, CTRL_C_EVENT, CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT,
+            CTRL_SHUTDOWN_EVENT, SetConsoleCtrlHandler,
         },
         UI::{
-            Accessibility::{
-                CUIAutomation, IUIAutomation, TreeScope_Descendants, UIA_AutomationIdPropertyId,
+            Shell::{ABM_GETSTATE, ABM_SETSTATE, ABS_AUTOHIDE, APPBARDATA, SHAppBarMessage},
+            WindowsAndMessaging::{
+                FindWindowExW, GetPropW, PostMessageW, RemovePropW, SW_SHOW, SetPropW, ShowWindow,
+                WM_CLOSE,
             },
-            WindowsAndMessaging::*,
         },
     },
     core::{BOOL, PCWSTR, w},
@@ -95,6 +82,82 @@ unsafe extern "system" fn console_ctrl_handler(ctrl_type: u32) -> BOOL {
     }
 }
 
+/// Keep the taskbar visible for one app session.
+/// The property survives a forced termination while Explorer is still running.
+#[must_use]
+pub struct TaskbarVisibility {
+    restore_auto_hide: bool,
+}
+
+const AUTO_HIDE_MARKER: PCWSTR = w!("traypop.restore_auto_hide.v1");
+
+fn taskbar_data() -> Option<APPBARDATA> {
+    // SAFETY: Explorer owns this HWND. It is queried again on exit in case it restarted.
+    let hwnd = unsafe { FindWindowExW(None, None, w!("Shell_TrayWnd"), PCWSTR::null()) }.ok()?;
+    Some(APPBARDATA {
+        cbSize: size_of::<APPBARDATA>() as u32,
+        hWnd: hwnd,
+        ..Default::default()
+    })
+}
+
+fn auto_hide_state(state: u32, enabled: bool) -> u32 {
+    if enabled {
+        state | ABS_AUTOHIDE
+    } else {
+        state & !ABS_AUTOHIDE
+    }
+}
+
+impl TaskbarVisibility {
+    pub fn acquire() -> Option<Self> {
+        let mut data = taskbar_data()?;
+        // SAFETY: SHAppBarMessage only borrows the initialized structure for the call.
+        unsafe {
+            let state = SHAppBarMessage(ABM_GETSTATE, &mut data) as u32;
+            let marked = !GetPropW(data.hWnd, AUTO_HIDE_MARKER).0.is_null();
+            let restore_auto_hide = marked || state & ABS_AUTOHIDE != 0;
+            if state & ABS_AUTOHIDE != 0 {
+                if !marked {
+                    SetPropW(
+                        data.hWnd,
+                        AUTO_HIDE_MARKER,
+                        Some(windows::Win32::Foundation::HANDLE(
+                            std::ptr::dangling_mut::<c_void>(),
+                        )),
+                    )
+                    .ok()?;
+                }
+                data.lParam = LPARAM(auto_hide_state(state, false) as isize);
+                SHAppBarMessage(ABM_SETSTATE, &mut data);
+            }
+            Some(Self { restore_auto_hide })
+        }
+    }
+}
+
+impl Drop for TaskbarVisibility {
+    fn drop(&mut self) {
+        if !self.restore_auto_hide {
+            return;
+        }
+        let Some(mut data) = taskbar_data() else {
+            return;
+        };
+        // Preserve unrelated flags and avoid writing if the user already re-enabled auto-hide.
+        unsafe {
+            let state = SHAppBarMessage(ABM_GETSTATE, &mut data) as u32;
+            if state & ABS_AUTOHIDE == 0 {
+                data.lParam = LPARAM(auto_hide_state(state, true) as isize);
+                SHAppBarMessage(ABM_SETSTATE, &mut data);
+            }
+            if SHAppBarMessage(ABM_GETSTATE, &mut data) as u32 & ABS_AUTOHIDE != 0 {
+                let _ = RemovePropW(data.hWnd, AUTO_HIDE_MARKER);
+            }
+        }
+    }
+}
+
 pub fn clear_stale_hide() -> usize {
     let mut restored = 0;
     for hwnd in collect_taskbars() {
@@ -130,342 +193,15 @@ fn collect_taskbars() -> Vec<HWND> {
     items
 }
 
-#[derive(Clone, PartialEq)]
-struct Mask {
-    parent: isize,
-    rect: RECT,
-    color: COLORREF,
-}
-
-fn target(class: &str, name: &str) -> bool {
-    if !matches!(
-        class,
-        "SystemTray.AccentButton"
-            | "SystemTray.OmniButtonLeft"
-            | "SystemTray.OmniButtonRight"
-            | "SystemTray.OmniButton"
-            | "SystemTray.OmniButtonCenter"
-    ) {
-        return false;
-    }
-    let name = name.trim_start().to_lowercase();
-    [
-        "red",
-        "network",
-        "wi-fi",
-        "ethernet",
-        "volumen",
-        "volume",
-        "sonido",
-        "sound",
-        "reloj",
-        "clock",
-        "fecha y hora",
-        "date and time",
-    ]
-    .iter()
-    .any(|prefix| {
-        name.strip_prefix(prefix)
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', ':', ',', '\n', '\r']))
-    })
-}
-fn local_rect(bar: RECT, icon: RECT) -> Option<RECT> {
-    let h = bar.bottom - bar.top;
-    let width = icon.right - icon.left;
-    if h < 20
-        || width < 8
-        || width > h * 4
-        || icon.left < bar.left
-        || icon.right > bar.right
-        || icon.top < bar.top
-        || icon.bottom > bar.bottom
-        || icon.bottom - icon.top < h / 2
-    {
-        return None;
-    }
-    Some(RECT {
-        left: icon.left - bar.left,
-        top: icon.top - bar.top + 3,
-        right: icon.right - bar.left,
-        bottom: icon.bottom - bar.top - 2,
-    })
-}
-fn scan(a: &IUIAutomation, bar: HWND, bounds: RECT) -> windows::core::Result<Vec<Mask>> {
-    let mut result = Vec::new();
-    // Only read the blank top inset of a recognized taskbar control.
-    unsafe {
-        let root = a.ElementFromHandle(bar)?;
-        let condition =
-            a.CreatePropertyCondition(UIA_AutomationIdPropertyId, &"SystemTrayIcon".into())?;
-        let children = root.FindAll(TreeScope_Descendants, &condition)?;
-        for index in 0..children.Length()? {
-            let element = children.GetElement(index)?;
-            if !target(
-                &String::from_utf16_lossy(&element.CurrentClassName()?),
-                &String::from_utf16_lossy(&element.CurrentName()?),
-            ) {
-                continue;
-            }
-            let icon = element.CurrentBoundingRectangle()?;
-            let Some(rect) = local_rect(bounds, icon) else {
-                continue;
-            };
-            let point = POINT {
-                x: (icon.left + icon.right) / 2,
-                y: icon.top + 2,
-            };
-            if GetAncestor(WindowFromPoint(point), GA_ROOT) != bar {
-                continue;
-            }
-            let dc = GetDC(None);
-            if dc.0.is_null() {
-                continue;
-            }
-            let color = GetPixel(dc, point.x, point.y);
-            let _ = ReleaseDC(None, dc);
-            if color.0 != u32::MAX {
-                result.push(Mask {
-                    parent: bar.0 as isize,
-                    rect,
-                    color,
-                });
-            }
-        }
-    }
-    Ok(result)
-}
-fn monitor(ctx: eframe::egui::Context, stop: mpsc::Receiver<()>, tx: mpsc::Sender<Vec<Mask>>) {
-    // Keep UI Automation calls outside the thread that owns the windows.
-    unsafe {
-        if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() {
-            return;
-        }
-        if let Ok(a) =
-            CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER)
-        {
-            let mut previous = Vec::new();
-            let mut last_layout = Vec::new();
-            let mut checked = Instant::now();
-            loop {
-                let mut layout = Vec::new();
-                for bar in collect_taskbars() {
-                    let mut b = RECT::default();
-                    if GetWindowRect(bar, &mut b).is_ok() && IsWindowVisible(bar).as_bool() {
-                        let point = POINT {
-                            x: b.right - 16,
-                            y: (b.top + b.bottom) / 2,
-                        };
-                        if GetAncestor(WindowFromPoint(point), GA_ROOT) == bar {
-                            layout.push((bar, b));
-                        }
-                    }
-                }
-                if layout != last_layout
-                    || (!layout.is_empty() && checked.elapsed() >= Duration::from_secs(2))
-                {
-                    let mut next = Vec::new();
-                    for &(bar, b) in &layout {
-                        if let Ok(items) = scan(&a, bar, b) {
-                            next.extend(items);
-                        }
-                    }
-                    if next != previous {
-                        if tx.send(next.clone()).is_err() {
-                            break;
-                        }
-                        previous = next;
-                        ctx.request_repaint();
-                    }
-                    checked = Instant::now();
-                    last_layout = layout;
-                }
-                if !matches!(
-                    stop.recv_timeout(Duration::from_millis(160)),
-                    Err(mpsc::RecvTimeoutError::Timeout)
-                ) {
-                    break;
-                }
-            }
-        }
-        CoUninitialize();
-    }
-}
-const CLASS: PCWSTR = w!("traypop.SystemControlMask");
-unsafe extern "system" fn paint(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    unsafe {
-        if msg == WM_PAINT {
-            let mut ps = PAINTSTRUCT::default();
-            let dc = BeginPaint(hwnd, &mut ps);
-            let brush = CreateSolidBrush(COLORREF(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as u32));
-            FillRect(dc, &ps.rcPaint, brush);
-            let _ = DeleteObject(brush.into());
-            let _ = EndPaint(hwnd, &ps);
-            return LRESULT(0);
-        }
-        if msg == WM_MOUSEACTIVATE {
-            return LRESULT(MA_NOACTIVATE as isize);
-        }
-        DefWindowProcW(hwnd, msg, wp, lp)
-    }
-}
-struct Cover(HWND);
-impl Drop for Cover {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = DestroyWindow(self.0);
-        }
-    }
-}
-fn cover(mask: &Mask) -> Option<Cover> {
-    static REGISTERED: OnceLock<bool> = OnceLock::new();
-    // Child windows follow Explorer during auto-hide. No changes to its region.
-    unsafe {
-        let instance = HINSTANCE(GetModuleHandleW(None).ok()?.0);
-        if !*REGISTERED.get_or_init(|| {
-            RegisterClassExW(&WNDCLASSEXW {
-                cbSize: size_of::<WNDCLASSEXW>() as u32,
-                lpfnWndProc: Some(paint),
-                hInstance: instance,
-                lpszClassName: CLASS,
-                ..Default::default()
-            }) != 0
-        }) {
-            return None;
-        }
-        let parent = HWND(mask.parent as *mut c_void);
-        // A delayed result may refer to a handle recycled by Explorer.
-        if !collect_taskbars().contains(&parent) {
-            return None;
-        }
-        let r = mask.rect;
-        let hwnd = CreateWindowExW(
-            WS_EX_NOACTIVATE | WS_EX_LAYERED,
-            CLASS,
-            PCWSTR::null(),
-            WS_CHILD,
-            r.left,
-            r.top,
-            r.right - r.left,
-            r.bottom - r.top,
-            Some(parent),
-            None,
-            Some(instance),
-            None,
-        )
-        .ok()?;
-        let owned = Cover(hwnd);
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, mask.color.0 as isize);
-
-        SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA).ok()?;
-        SetWindowPos(
-            hwnd,
-            Some(HWND_TOP),
-            0,
-            0,
-            0,
-            0,
-            SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
-        )
-        .ok()?;
-        Some(owned)
-    }
-}
-struct Watch {
-    _stop: mpsc::Sender<()>,
-    updates: mpsc::Receiver<Vec<Mask>>,
-}
-pub struct TrayController {
-    ctx: eframe::egui::Context,
-    watch: Option<Watch>,
-    covers: Vec<Cover>,
-}
-impl TrayController {
-    pub fn new(ctx: eframe::egui::Context) -> Self {
-        Self {
-            ctx,
-            watch: None,
-            covers: Vec::new(),
-        }
-    }
-    pub fn set_hidden(&mut self, hide: bool) -> Result<(), String> {
-        if !hide {
-            self.restore();
-        } else if self.watch.is_none() {
-            let (stop, rx) = mpsc::channel();
-            let (tx, updates) = mpsc::channel();
-            let ctx = self.ctx.clone();
-            std::thread::Builder::new()
-                .name("traypop-controls".into())
-                .spawn(move || monitor(ctx, rx, tx))
-                .map_err(|e| e.to_string())?;
-            self.watch = Some(Watch {
-                _stop: stop,
-                updates,
-            });
-        }
-        Ok(())
-    }
-    pub fn update(&mut self) {
-        if let Some(watch) = &self.watch
-            && let Some(masks) = watch.updates.try_iter().last()
-        {
-            self.covers = masks.iter().filter_map(cover).collect();
-        }
-    }
-    pub fn restore(&mut self) {
-        self.watch = None;
-        self.covers.clear();
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn recognizes_english_and_spanish_glyphs() {
-        for name in [
-            "Red Red 3",
-            "Network Ethernet",
-            "Volume 50%",
-            "Volumen Altavoces",
-            "Clock 1:00",
-            "Reloj 1:00",
-        ] {
-            assert!(target("SystemTray.OmniButton", name));
+    fn auto_hide_preserves_other_taskbar_flags() {
+        for state in [0, 1, 2, 3, 0x81] {
+            let visible = auto_hide_state(state, false);
+            assert_eq!(visible & ABS_AUTOHIDE, 0);
+            assert_eq!(auto_hide_state(visible, state & ABS_AUTOHIDE != 0), state);
         }
-    }
-    #[test]
-    fn preserves_other_buttons() {
-        assert!(target("SystemTray.AccentButton", "Red Ethernet"));
-        assert!(target("SystemTray.OmniButtonRight", "Volume 55%"));
-        assert!(target("SystemTray.OmniButton", "Reloj 12:00"));
-        assert!(!target("SystemTray.NormalButton", "Volume Mixer"));
-        assert!(!target("SystemTray.OmniButton", "Battery"));
-        assert!(!target("SystemTray.ShowDesktopButton", "Clock"));
-        assert!(!target("SystemTray.AccentButton", "Reddit"));
-    }
-    #[test]
-    fn rejects_whole_taskbar_and_outside_rects() {
-        let bar = RECT {
-            left: -1920,
-            top: 1032,
-            right: 0,
-            bottom: 1080,
-        };
-        assert!(local_rect(bar, bar).is_none());
-        assert!(
-            local_rect(
-                bar,
-                RECT {
-                    left: -40,
-                    right: 1,
-                    ..bar
-                }
-            )
-            .is_none()
-        );
-        assert_eq!(
-            local_rect(bar, RECT { left: -40, ..bar }).unwrap().left,
-            1880
-        );
     }
 }

@@ -11,7 +11,7 @@ use eframe::egui::{
 };
 
 use crate::APP_NAME;
-use crate::config::{self, Config, Easing, HotZone, InitialConfig, ModuleKind, TrayMode};
+use crate::config::{self, Config, Easing, HotZone, InitialConfig, ModuleKind};
 use crate::config_watcher::{self, ConfigWatcher};
 use crate::i18n::{Lang, tr};
 use crate::platform::audio::{AudioCommand, AudioService};
@@ -19,7 +19,7 @@ use crate::platform::hotzones::{self, HotZoneService};
 use crate::platform::media::{MediaCommand, MediaService};
 use crate::platform::network::{NetworkCommand, NetworkService};
 use crate::platform::telemetry::{TelemetryCommand, TelemetryService};
-use crate::platform::tray::{self, TrayController};
+use crate::platform::tray;
 use crate::platform::win32::{self, AcrylicBackdrop, DrawerCorner, MenuAction, Placement};
 use crate::platform::{autostart, clipboard, display, foreground, locale};
 use crate::state::{AudioFlow, AudioSnapshot, MediaSnapshot, NetworkSnapshot, TelemetrySnapshot};
@@ -208,7 +208,6 @@ pub struct TraypopApp {
     backdrop: AcrylicBackdrop,
     placement: Option<Placement>,
     warmup_frames: u8,
-    tray: TrayController,
     config_error: Option<String>,
     status_error: Option<String>,
     shut_down: bool,
@@ -286,7 +285,6 @@ impl TraypopApp {
             ),
         };
 
-        let mut tray = TrayController::new(cc.egui_ctx.clone());
         let mut backdrop = AcrylicBackdrop::new();
         let mut status_error = status_error;
 
@@ -311,10 +309,6 @@ impl TraypopApp {
                 backdrop.log_error_once(&err);
                 status_error = Some(format!("Acrílico nativo no disponible: {err}"));
             }
-        }
-        let hide_tray = config.window.hide_tray || config.tray.mode == TrayMode::TraypopOnly;
-        if let Err(err) = tray.set_hidden(hide_tray) {
-            status_error = Some(format!("No se pudo activar Solo traypop: {err}"));
         }
 
         let today = Local::now().date_naive();
@@ -352,7 +346,6 @@ impl TraypopApp {
             backdrop,
             placement,
             warmup_frames: 4,
-            tray,
             config_error: initial.error,
             status_error,
             shut_down: false,
@@ -481,20 +474,7 @@ impl TraypopApp {
             win32::set_overlay_visible(self.hwnd, true);
             self.reposition_window(ctx);
         }
-        self.sync_system_tray();
         ctx.request_repaint();
-    }
-
-    fn system_tray_hidden(&self) -> bool {
-        self.config.window.hide_tray || self.config.tray.mode == TrayMode::TraypopOnly
-    }
-
-    /// Aplica el modo de barra de tareas (`traypop + Windows` o `solo traypop`).
-    fn sync_system_tray(&mut self) {
-        let hide = self.system_tray_hidden();
-        if let Err(err) = self.tray.set_hidden(hide) {
-            self.status_error = Some(format!("No se pudo activar Solo traypop: {err}"));
-        }
     }
 
     fn sync_acrylic(&mut self) {
@@ -736,7 +716,7 @@ impl TraypopApp {
                 );
                 56.0 + drawer::dashboard_content_height(&modules, &self.config) + 10.0
             }
-            DrawerScreen::Settings => 940.0,
+            DrawerScreen::Settings => 852.0,
             DrawerScreen::Card(kind) => 56.0 + card_details::card_height(kind, &self.config) + 10.0,
         };
         let max_height = win32::max_drawer_height_points(self.hwnd, self.config.drawer.margin);
@@ -1048,23 +1028,6 @@ impl TraypopApp {
             self.config.ui.language = language;
             self.lang = language.resolve(self.system_lang);
             persist = true;
-        }
-        if let Some(mode) = actions.set_tray_mode {
-            let mut changed = false;
-            if self.config.tray.mode != mode {
-                self.config.tray.mode = mode;
-                changed = true;
-            }
-            // `[window] hide_tray` (barra clásica) es la otra vía para ocultar la
-            // bandeja; al elegir "traypop + Windows" se desactiva también.
-            if mode == TrayMode::Both && self.config.window.hide_tray {
-                self.config.window.hide_tray = false;
-                changed = true;
-            }
-            if changed {
-                self.sync_system_tray();
-                persist = true;
-            }
         }
         if actions.toggle_autostart {
             let target = !self.autostart;
@@ -1615,7 +1578,6 @@ impl TraypopApp {
             Some(MenuAction::OpenConfig) => win32::open_in_notepad(&self.config_path),
             Some(MenuAction::Configure) => self.open_settings(ctx),
             Some(MenuAction::Quit) => {
-                self.tray.restore();
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
             None => {}
@@ -1629,7 +1591,6 @@ impl TraypopApp {
         self.shut_down = true;
         self.paused.store(true, Ordering::SeqCst);
         self.backdrop.hide();
-        self.tray.restore();
         tray::clear_app_window();
         tray::uninstall_console_handler();
     }
@@ -1962,7 +1923,6 @@ impl eframe::App for TraypopApp {
         // eframe lo invoca antes de `ui` y también mientras la ventana está oculta.
         let now = Instant::now();
         self.process_watcher(ctx, now);
-        self.tray.update();
         self.maintain_fullscreen(ctx, now);
         if self.game_hidden {
             let _ = self.hotzones_service.latest_event();

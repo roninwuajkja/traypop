@@ -25,7 +25,7 @@
 </p>
 
 > [!IMPORTANT]
-> **On `main` since v0.4.0** · Only traypop now keeps the full taskbar background, and opening the app again leaves the existing instance running. The v0.4.0 downloads still use the old taskbar crop and allow duplicate instances. [Build from source](#build-from-source) to use both fixes.
+> This source build preserves the native taskbar and runs one instance per Windows session. The v0.4.0 downloads still include the older taskbar behavior. [Build from source](#build-from-source) for the changes described here.
 
 ## Quick start
 
@@ -57,16 +57,9 @@ Turn off hot zones in Settings to keep your selected modules visible. The classi
 
 ### Windows taskbar
 
-Under **Settings → System tray**, choose how traypop works alongside Windows.
+traypop keeps the native Windows taskbar and all notification icons visible. If auto-hide is enabled, opening traypop raises the taskbar and keeps it visible until you choose **Quit**. Closing the panel leaves traypop running.
 
-| Mode | What stays visible |
-| --- | --- |
-| **traypop + Windows** · default | The complete Windows taskbar and notification area |
-| **Only traypop** | Start, search, app buttons, the overflow arrow, third-party icons and the taskbar background |
-
-Only traypop visually covers network, volume and the clock with its date. Windows keeps the original layout, so the space remains reserved. Switch back or quit traypop to reveal the controls.
-
-The masks use Windows UI Automation labels in English or Spanish. Unrecognized controls remain visible. With translucent taskbars, the sampled background color can differ slightly from its surroundings.
+After a forced exit, reopen traypop and quit normally to restore auto-hide if Explorer is still running. Older icon-hiding settings are ignored.
 
 ## Configuration
 
