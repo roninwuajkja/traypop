@@ -58,7 +58,7 @@ language = "auto"
 
 [tray]
 # "both" keeps the system tray visible (default).
-# "traypop_only" excludes the right notification area, keeping Start and apps.
+# "traypop_only" visually hides network, volume and clock controls only.
 mode = "both"
 
 [modules]

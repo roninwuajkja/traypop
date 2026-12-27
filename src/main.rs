@@ -52,7 +52,56 @@ fn main() -> ExitCode {
     }
 }
 
+struct Instance(windows::Win32::Foundation::HANDLE);
+
+impl Instance {
+    fn acquire() -> windows::core::Result<Option<Self>> {
+        use windows::Win32::{
+            Foundation::{ERROR_ALREADY_EXISTS, GetLastError},
+            System::Threading::CreateMutexW,
+        };
+        // A named object is created atomically. Keep the handle until the event loop exits.
+        unsafe {
+            let mutex = Self(CreateMutexW(
+                None,
+                false,
+                #[cfg(test)]
+                windows::core::w!("Local\\traypop.instance.test.7B2E4C9A"),
+                #[cfg(not(test))]
+                windows::core::w!("Local\\traypop.instance.7B2E4C9A"),
+            )?);
+            Ok((GetLastError() != ERROR_ALREADY_EXISTS).then_some(mutex))
+        }
+    }
+}
+
+impl Drop for Instance {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = windows::Win32::Foundation::CloseHandle(self.0);
+        }
+    }
+}
+
+#[test]
+fn second_launch_is_blocked_until_the_first_exits() {
+    let first = Instance::acquire().unwrap().unwrap();
+    for _ in 0..3 {
+        assert!(Instance::acquire().unwrap().is_none());
+    }
+    drop(first);
+    assert!(Instance::acquire().unwrap().is_some());
+}
+
 fn run(config_arg: Option<PathBuf>) -> ExitCode {
+    let _instance = match Instance::acquire() {
+        Ok(Some(guard)) => guard,
+        Ok(None) => return ExitCode::SUCCESS,
+        Err(err) => {
+            show_error(&format!("traypop: {err}"));
+            return ExitCode::FAILURE;
+        }
+    };
     // DPI awareness por monitor antes de crear cualquier ventana o consultar el monitor.
     // Si winit ya la fijó, el error es inofensivo.
     // SAFETY: llamada de configuración de proceso sin punteros.
@@ -76,7 +125,7 @@ fn run(config_arg: Option<PathBuf>) -> ExitCode {
     }
 
     tray::clear_stale_hide();
-    tray::install_panic_hook();
+
     tray::install_console_handler();
 
     let window_cfg = &initial.config.window;
@@ -127,7 +176,7 @@ fn run(config_arg: Option<PathBuf>) -> ExitCode {
     );
 
     // Cinturón y tirantes: aunque on_exit/Drop ya restauran, nos aseguramos tras el event loop.
-    tray::restore_tray();
+
     tray::clear_app_window();
     tray::uninstall_console_handler();
 
@@ -166,7 +215,7 @@ fn print_help() {
     println!(
         "{APP_NAME} {} — slide-out panel for the edges of Windows 11: network, performance,\n\
          audio, clock, media and profiles; optional classic bar mode (hotzones.enabled = false)\n\
-         and Only traypop mode (hides the notification area while keeping Start and apps)\n\n\
+         and Only traypop mode (hides the network, volume and clock controls while keeping Start and apps)\n\n\
          USAGE:\n    traypop [OPTIONS]\n\n\
          OPTIONS:\n    -c, --config <path>   TOML config file (default %APPDATA%\\traypop\\config.toml)\n    \
          -h, --help            Show this help and exit\n    \

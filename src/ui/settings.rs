@@ -181,8 +181,8 @@ pub fn show(
     let tray_note_font = body_font((theme.label_size + 1.0).max(9.0));
     let tray_note_1 = tr(
         lang,
-        "Solo TrayPop oculta los iconos y el reloj de la bandeja.",
-        "Only TrayPop hides notification icons and the clock.",
+        "Solo traypop oculta red, volumen, hora y fecha.",
+        "Only traypop hides network, volume, time and date.",
     );
     let tray_note_2 = tr(
         lang,

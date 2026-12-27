@@ -33,7 +33,6 @@ use crate::ui::{card_details, drawer, panels, settings};
 
 const WATCHER_DEBOUNCE: Duration = Duration::from_millis(180);
 const ANCHOR_CHECK_INTERVAL: Duration = Duration::from_secs(2);
-const TRAY_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 const CLOCK_WAKE_MARGIN: Duration = Duration::from_millis(12);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -205,7 +204,6 @@ pub struct TraypopApp {
     reload_due: Option<Instant>,
     last_anchor_check: Instant,
     last_fullscreen_check: Instant,
-    last_tray_check: Instant,
     game_hidden: bool,
     backdrop: AcrylicBackdrop,
     placement: Option<Placement>,
@@ -288,7 +286,7 @@ impl TraypopApp {
             ),
         };
 
-        let mut tray = TrayController::default();
+        let mut tray = TrayController::new(cc.egui_ctx.clone());
         let mut backdrop = AcrylicBackdrop::new();
         let mut status_error = status_error;
 
@@ -316,7 +314,7 @@ impl TraypopApp {
         }
         let hide_tray = config.window.hide_tray || config.tray.mode == TrayMode::TraypopOnly;
         if let Err(err) = tray.set_hidden(hide_tray) {
-            status_error = Some(format!("No se pudo ocultar la bandeja: {err}"));
+            status_error = Some(format!("No se pudo activar Solo traypop: {err}"));
         }
 
         let today = Local::now().date_naive();
@@ -350,7 +348,6 @@ impl TraypopApp {
             reload_due: None,
             last_anchor_check: Instant::now(),
             last_fullscreen_check: Instant::now() - Duration::from_secs(10),
-            last_tray_check: Instant::now(),
             game_hidden: false,
             backdrop,
             placement,
@@ -496,20 +493,8 @@ impl TraypopApp {
     fn sync_system_tray(&mut self) {
         let hide = self.system_tray_hidden();
         if let Err(err) = self.tray.set_hidden(hide) {
-            self.status_error = Some(format!("No se pudo ocultar la bandeja: {err}"));
+            self.status_error = Some(format!("No se pudo activar Solo traypop: {err}"));
         }
-    }
-
-    /// Mantiene la bandeja oculta si Explorer la vuelve a mostrar o la recrea.
-    fn maintain_system_tray(&mut self, ctx: &egui::Context, now: Instant) {
-        if !self.system_tray_hidden() {
-            return;
-        }
-        if now.duration_since(self.last_tray_check) >= TRAY_CHECK_INTERVAL {
-            self.last_tray_check = now;
-            self.tray.ensure();
-        }
-        ctx.request_repaint_after(TRAY_CHECK_INTERVAL);
     }
 
     fn sync_acrylic(&mut self) {
@@ -1071,7 +1056,7 @@ impl TraypopApp {
                 changed = true;
             }
             // `[window] hide_tray` (barra clásica) es la otra vía para ocultar la
-            // bandeja; al elegir "TrayPop + Windows" se desactiva también.
+            // bandeja; al elegir "traypop + Windows" se desactiva también.
             if mode == TrayMode::Both && self.config.window.hide_tray {
                 self.config.window.hide_tray = false;
                 changed = true;
@@ -1977,7 +1962,7 @@ impl eframe::App for TraypopApp {
         // eframe lo invoca antes de `ui` y también mientras la ventana está oculta.
         let now = Instant::now();
         self.process_watcher(ctx, now);
-        self.maintain_system_tray(ctx, now);
+        self.tray.update();
         self.maintain_fullscreen(ctx, now);
         if self.game_hidden {
             let _ = self.hotzones_service.latest_event();

@@ -1,4 +1,4 @@
-TrayPop   /   Windows 11
+traypop   /   Windows 11
 
 ESPAÑOL
 
@@ -6,9 +6,9 @@ Acerca el puntero a un borde superior o lateral habilitado. Haz doble clic
 en una tarjeta para ver sus detalles. Usa la chincheta para fijar el panel.
 En Ajustes puedes cambiar los bordes, el idioma y el inicio con Windows.
 
-Solo TrayPop oculta el área de notificación en barras compatibles.
+Solo traypop oculta red, volumen y reloj en barras compatibles.
 Inicio y tus aplicaciones permanecen visibles. Para recuperar los iconos
-elige TrayPop + Windows o cierra TrayPop.
+elige traypop + Windows o cierra traypop.
 
 Tu configuración se conserva en %APPDATA%\traypop al desinstalar.
 
@@ -18,8 +18,8 @@ Move the pointer to an enabled top or side edge. Double-click a card
 for details. Pin the panel to keep it open. In Settings, you can change
 the active edges, language and startup preferences.
 
-Only TrayPop hides the notification area on compatible taskbars.
-Start and your apps stay visible. Choose TrayPop + Windows or exit
-TrayPop to restore notification icons.
+Only traypop hides the network, volume and clock controls on compatible taskbars.
+Start and your apps stay visible. Choose traypop + Windows or exit
+traypop to restore notification icons.
 
 Your settings remain in %APPDATA%\traypop after uninstalling.

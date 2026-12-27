@@ -1,88 +1,122 @@
-<p align="center">
-  <img src="assets/icon.png" width="84" alt="">
-</p>
-<h1 align="center">TrayPop</h1>
-<p align="center">Audio, red y rendimiento al acercar el puntero a un borde de Windows 11.</p>
-<p align="center">
-  <a href="https://github.com/roninwuajkja/traypop/releases/latest"><strong>Descargar para Windows x64</strong></a> ·
-  <a href="#primeros-pasos">Primeros pasos</a> ·
-  <a href="config.example.toml">Configuración</a> ·
-  <a href="https://github.com/roninwuajkja/traypop/issues">Informar de un problema</a>
-</p>
+<div align="center">
+  <img src="assets/icon.png" width="88" height="88" alt="">
+  <h1>traypop</h1>
+  <p>A Windows 11 panel for audio, network activity, system performance and media controls.<br>
+  Move your pointer to a screen edge to open it. Move away to close it.</p>
+
+  <a href="https://github.com/roninwuajkja/traypop/actions/workflows/ci.yml"><img src="https://github.com/roninwuajkja/traypop/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows CI"></a>
+  <a href="https://github.com/roninwuajkja/traypop/releases/latest"><img src="https://img.shields.io/github/v/release/roninwuajkja/traypop?color=21877b&amp;label=release" alt="Latest release"></a>
+  <a href="https://github.com/roninwuajkja/traypop/releases"><img src="https://img.shields.io/github/downloads/roninwuajkja/traypop/total?color=21877b" alt="Total downloads"></a>
+  <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.95%2B-b75229?logo=rust" alt="Rust 1.95 or newer"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-526577" alt="MIT license"></a>
+
+  <p>
+    <a href="https://github.com/roninwuajkja/traypop/releases/latest"><strong>Download for Windows 11 x64</strong></a> ·
+    <a href="#quick-start">Quick start</a> ·
+    <a href="#configuration">Configuration</a> ·
+    <a href="#build-from-source">Build from source</a>
+  </p>
+</div>
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" alt="Panel con las tarjetas de TrayPop" width="320">
-  <img src="docs/screenshots/card-telemetry.png" alt="Detalle de rendimiento y procesos" width="320">
+  <img src="docs/screenshots/dashboard.png" width="310" alt="The edge panel with network, performance, audio and clock cards">
+  &nbsp;
+  <img src="docs/screenshots/card-telemetry.png" width="310" alt="Performance details showing system metrics and busy processes">
 </p>
 
-TrayPop es un panel de escritorio escrito en Rust para Windows 11. Se abre desde los bordes superior y laterales y se cierra cuando retiras el puntero. También puedes fijarlo o usar la barra clásica. La interfaz está disponible en español e inglés.
+> [!IMPORTANT]
+> **On `main` since v0.4.0** · Only traypop now keeps the full taskbar background, and opening the app again leaves the existing instance running. The v0.4.0 downloads still use the old taskbar crop and allow duplicate instances. [Build from source](#build-from-source) to use both fixes.
 
-## Instalación
+## Quick start
 
-Elige un archivo de la [última versión](https://github.com/roninwuajkja/traypop/releases/latest).
+1. Choose a file from [Releases](https://github.com/roninwuajkja/traypop/releases/latest). Run the **setup executable** for a per-user installation, or extract the **portable ZIP** and launch `traypop.exe`.
+2. Move your pointer to the **top, left or right edge** of the screen. The panel starts hidden by default.
+3. Open **Settings** from the header to choose active edges, reorder cards, switch between English and Spanish, or start traypop with Windows.
 
-| Descarga | Cómo usarla |
+| Action | Gesture |
 | --- | --- |
-| **Instalador** · `-setup.exe` | Instala para tu usuario sin permisos de administrador. Elige los bordes activos y, si quieres, crea un acceso directo. |
-| **Portable** · `-portable.zip` | Extrae la carpeta y ejecuta `traypop.exe`. La configuración predeterminada también se guarda en AppData. |
+| Keep the panel open | Select the pin in the header |
+| Open card details | Double-click a card |
+| Adjust the volume | Scroll over the volume control |
+| Mute or unmute | Middle-click the volume control |
+| Reload settings, open the config file or quit | Right-click the panel |
 
-Para actualizar, cierra TrayPop desde su menú contextual y ejecuta el nuevo instalador. Los perfiles y ajustes se conservan al actualizar y al desinstalar desde la versión 0.4.0.
+### What you can control
 
-## Primeros pasos
+- **Audio and media** · Switch output devices, adjust individual apps in the mixer and control playback through Windows media sessions.
+- **Network and performance** · Check transfer rates, inspect CPU and memory use, and see which processes are busiest. GPU and video memory readings depend on the counters exposed by Windows.
+- **Clock and profiles** · Open the calendar or apply a saved combination of audio and display settings.
 
-1. **Abre el panel** acercando el puntero al borde superior, izquierdo o derecho. Por defecto, TrayPop arranca oculto.
-2. **Haz doble clic en una tarjeta** para abrir los controles detallados. Usa la chincheta si quieres dejar el panel abierto.
-3. **Abre Ajustes** desde la cabecera para cambiar idioma, inicio con Windows, animación, tarjetas o zonas activas.
-4. **Haz clic derecho** en el panel para recargar la configuración, abrir el archivo TOML o salir.
+When the edge panel closes, the audio, network, media and performance workers wait for commands. Opening the panel requests fresh readings.
 
-### Bandeja del sistema
+### Classic bar
 
-En **Ajustes → Bandeja del sistema** tienes dos opciones.
+Turn off hot zones in Settings to keep your selected modules visible. The classic bar continues updating while it is on screen.
 
-- **TrayPop + Windows** mantiene la bandeja original. Es el ajuste predeterminado.
-- **Solo TrayPop** oculta el área derecha que contiene red, volumen, reloj, fecha e iconos de notificación. Inicio, búsqueda y aplicaciones permanecen disponibles. Vuelve a la primera opción o sal de TrayPop para restaurarla.
+<p align="center"><img src="docs/screenshots/classic-bar.png" alt="Compact horizontal bar with system readings and controls"></p>
 
-> En Windows 11, TrayPop recorta el área de notificación como un bloque. Puede verse el escritorio en ese espacio. Los widgets de terceros situados fuera de la bandeja permanecen visibles. Si no se detecta una bandeja derecha compatible, la barra queda intacta.
+### Windows taskbar
 
-## Tarjetas
+Under **Settings → System tray**, choose how traypop works alongside Windows.
 
-| Tarjeta | Funciones |
+| Mode | What stays visible |
 | --- | --- |
-| Audio | Volumen, dispositivos y mezclador por aplicación |
-| Red | Conexión activa, velocidad de subida y descarga |
-| Rendimiento | CPU, RAM, GPU, memoria de vídeo y procesos |
-| Reloj | Hora, fecha y calendario |
-| Multimedia | Sesión activa y controles de reproducción |
-| Perfiles | Combinaciones de audio y ajustes de pantalla |
+| **traypop + Windows** · default | The complete Windows taskbar and notification area |
+| **Only traypop** | Start, search, app buttons, the overflow arrow, third-party icons and the taskbar background |
 
-La información de GPU depende de los contadores disponibles en Windows. Los controles multimedia requieren una aplicación compatible con las sesiones multimedia del sistema.
+Only traypop visually covers network, volume and the clock with its date. Windows keeps the original layout, so the space remains reserved. Switch back or quit traypop to reveal the controls.
 
-### Barra clásica
+The masks use Windows UI Automation labels in English or Spanish. Unrecognized controls remain visible. With translucent taskbars, the sampled background color can differ slightly from its surroundings.
 
-Desactiva las zonas sensibles en Ajustes para mantener los módulos a la vista.
+## Configuration
 
-![Barra clásica de TrayPop](docs/screenshots/classic-bar.png)
+Both the installed and portable editions use `%APPDATA%\traypop\` by default.
 
-## Configuración
+| File | Purpose |
+| --- | --- |
+| [`config.toml`](config.example.toml) | Main configuration, including themes, animation, refresh intervals and profiles. Changes reload automatically. |
+| `config.ui.toml` | Preferences saved by the interface. These take precedence over matching settings in the main file. |
 
-TrayPop observa los cambios de `%APPDATA%\traypop\config.toml`. Las preferencias guardadas desde la interfaz tienen prioridad y se escriben por separado en `config.ui.toml`. Consulta la [plantilla comentada](config.example.toml) para personalizar colores, tipografía, intervalos y perfiles.
-
-Para probar una configuración independiente desde PowerShell, ejecuta `.\traypop.exe --config .\prueba.toml`.
-
-## Rendimiento
-
-Con el panel cerrado en modo zonas, los servicios de audio, red, multimedia y telemetría esperan órdenes sin consultar periódicamente el sistema. El detector de bordes permanece activo. Al abrir el panel se solicita una lectura nueva. La barra clásica mantiene las consultas mientras se muestra.
-
-## Desarrollo
-
-Necesitas Rust 1.95 o posterior, las herramientas de compilación de Visual Studio para C++ y el SDK de Windows. El empaquetado requiere Inno Setup 6.
+To try a separate configuration, quit the running instance and launch traypop from PowerShell with a different file.
 
 ```powershell
-cargo test --locked
-cargo clippy --all-targets --locked -- -D warnings
-cargo run --release --locked
+.\traypop.exe --config .\work.toml
 ```
 
-Para generar el instalador, el ZIP y las sumas SHA-256 en `dist\`, ejecuta `.\scripts\build-installer.ps1`.
+The corresponding UI preferences live in `work.ui.toml`. Closing the panel leaves traypop running. Use **Quit** in the right-click menu before switching configurations.
 
-[Arquitectura](docs/ARQUITECTURA.md) · [Licencia MIT](LICENSE)
+## Build from source
+
+Use Windows 11 x64 with Rust 1.95 or later, the MSVC toolchain, Visual Studio C++ Build Tools and the Windows SDK.
+
+```powershell
+git clone https://github.com/roninwuajkja/traypop.git
+cd traypop
+cargo build --release --locked
+.\target\release\traypop.exe
+```
+
+<details>
+<summary><strong>Run checks and package a build</strong></summary>
+
+```powershell
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+```
+
+Install Inno Setup 6 with English and Spanish language files, then run the packaging script.
+
+```powershell
+.\scripts\build-installer.ps1
+```
+
+The script writes the installer, portable ZIP and SHA-256 checksums to `dist\`.
+
+</details>
+
+## Support
+
+[Report a bug](https://github.com/roninwuajkja/traypop/issues/new) with your traypop version, Windows build and steps to reproduce it. For taskbar issues, include the display language, scaling percentage and whether auto-hide is enabled.
+
+[Architecture guide (Spanish)](docs/ARQUITECTURA.md) · [Example configuration](config.example.toml) · [MIT license](LICENSE)

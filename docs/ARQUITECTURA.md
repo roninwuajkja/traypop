@@ -9,7 +9,7 @@ Documento vivo de decisiones, límites entre capas y flujos internos.
 3. **Nada bloquea el hilo de UI.** Audio (COM MTA), red, telemetría y multimedia (WinRT) viven en hilos propios; la UI envía comandos y consume instantáneas por canales `mpsc`.
 4. **Repintado bajo demanda.** Sin bucle permanente: se repinta por entrada, por snapshot nuevo, al cambiar segundo/minuto, por debounce del watcher, por el anclaje cada 2 s, por la comprobación de pantalla completa o (sólo con `Only traypop`) por el watchdog de 1 s que mantiene oculta la barra de tareas. La única animación (apertura/cierre del drawer) pide repintado continuo mientras dura y el vsync marca el ritmo; con el drawer cerrado en modo hot zones el hilo de UI duerme y sólo lo despierta un evento de zona, el watcher o el fin de una pausa.
 5. **Pausa real en modo juego.** Un `Arc<AtomicBool>` compartido (`paused`) detiene los sondeos y los repintados de los workers cuando hay una app a pantalla completa en primer plano; el hilo de UI sólo comprueba el primer plano cada `fullscreen_check_ms`.
-6. **Restauración.** El controlador restaura la región de la barra al salir y recupera marcas de versiones anteriores al iniciar.
+6. **Instancia única.** Un mutex de sesión impide iniciar un segundo panel. Windows libera el identificador al terminar el proceso.
 7. **Configuración inválida nunca es fatal.** Se valida antes de aplicar; si falla, se conserva la última configuración buena y se marca un punto ámbar.
 8. **La UI no pisa el TOML principal.** Los ajustes editables desde la app se guardan en un sidecar (`config.ui.toml`) que se aplica encima del principal; si el sidecar es inválido se descarta completo (validación sobre copia) y se sigue con el principal.
 
@@ -68,7 +68,7 @@ src/
 │   ├── foreground.rs     # detección de pantalla completa
 │   ├── clipboard.rs      # portapapeles Win32
 │   ├── process.rs        # nombre de proceso por PID
-│   ├── tray.rs           # recorte reversible del área de notificación
+│   ├── tray.rs           # UI Automation y ventanas hijas para red, sonido y reloj
 │   └── win32.rs          # estilos, DWM, subclase WM_NCACTIVATE, anclaje/DPI, geometría del drawer, menú, AcrylicBackdrop
 └── ui/
     ├── theme.rs          # tokens + fuentes configurables
@@ -150,7 +150,7 @@ Los módulos futuros (p. ej. selector de modo de pantalla completo, más métric
 - **Idioma (`i18n.rs`, `platform/locale.rs`, `config.rs`):** `Lang::{Es, En}` y `i18n::tr(lang, es, en)` (const fn, sin tablas ni dependencias). `UiLanguage::{Auto, Es, En}` vive en `[ui] language`; `UiLanguage::resolve(system_lang)` resuelve `Auto`. `locale::cached_system_language()` llama una vez a `GetUserDefaultUILanguage` (feature `Win32_Globalization`): si el idioma primario (`lang_id & 0x3FF`) es `0x0A` (español) → `Es`; cualquier otro → `En`. `TraypopApp` guarda `system_lang` y `lang`; `lang` se recalcula en `new`, `apply_config` (recarga en caliente) y al cambiar el idioma en Ajustes. El menú contextual nativo (`win32::show_context_menu(hwnd, lang)`) construye sus textos en UTF-16 con `tr` y los pasa a `AppendMenuW`. El instalador Inno Setup incluye inglés y español (`ShowLanguageDialog=auto`) y `LEEME.txt` es bilingüe.
 - **Pin:** `DrawerConfig::pinned` (por defecto `false`) en `[drawer]`; el botón del drawer lo alterna y guarda el sidecar; `update_drawer` lo consulta para desactivar el autocierre.
 - **Inicio con Windows (`platform/autostart.rs`, feature `Win32_System_Registry`):** valor `REG_SZ` llamado `traypop` en `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, con el ejecutable actual entre comillas (funciona igual instalado o portable). `is_enabled()` sólo devuelve `true` si el valor existe y coincide (sin distinguir mayúsculas) con la ruta del ejecutable en curso; `set_enabled(true)` lo escribe y `set_enabled(false)` lo borra (ignora `ERROR_FILE_NOT_FOUND`). La app lee el estado en `new`/`apply_config`, lo alterna desde `apply_settings_actions` (`toggle_autostart`) y refresca `self.autostart`. El instalador ya no crea acceso directo en Inicio→Inicio automático; su desinstalador borra el valor con `reg delete` (`[UninstallRun]`).
-- **Bandeja del sistema.** Con `traypop_only` o `window.hide_tray`, se valida la geometría de `TrayNotifyWnd` antes de limitar la región de la barra con `SetWindowRgn`. Se omiten barras sin bandeja derecha válida y regiones personalizadas. La marca `traypop.tray_clip_v1` permite restaurar el área al reiniciar. También se recuperan barras ocultas por 0.3.x.
+- **Bandeja del sistema.** En modo `traypop_only` un hilo MTA consulta UI Automation. Filtra por identificador, clase y nombre accesible en inglés o español. La UI cubre solo los controles reconocidos con ventanas hijas que siguen el movimiento de la barra. No se modifican las preferencias de Explorer. La restauración de regiones se limita a marcas de versiones anteriores.
 - **Animación fluida:** ver 5.2 (repintado continuo por vsync + sólo `SetWindowPos` cuando el placement cambia + `dt` acotado a 0,25 s + relevo suave sólido→acrílico con `veil`).
 
 ## 6. Servicios de backend
@@ -225,9 +225,9 @@ Los módulos futuros (p. ej. selector de modo de pantalla completo, más métric
 |---|---|
 | Menú *Salir* | `tray.restore()` + `ViewportCommand::Close` → `on_exit` → `shutdown` → `Drop` |
 | Cierre de ventana / sistema | `on_exit` y `Drop` |
-| `panic` | hook que restaura la bandeja antes del hook por defecto (`panic = "unwind"`) |
-| Ctrl+C / cierre de consola (debug) | `SetConsoleCtrlHandler`: `restore_tray()` + `PostMessageW(WM_CLOSE)` |
-| Cinturón y tirantes | `main` restaura/limpia al volver de `run_native` |
+| Fallo del proceso | Windows destruye las ventanas propias de traypop |
+| Ctrl+C / cierre de consola | El manejador solicita el cierre con `WM_CLOSE` |
+| Segundo arranque | `CreateMutexW` detecta el objeto existente antes de cargar la configuración |
 
 `shutdown` restaura la bandeja. En modo zonas, `sync_sensors` deja los cuatro servicios esperando en sus canales al cerrar el panel. Una orden de actualización los despierta al abrir. El detector de bordes sigue funcionando salvo en pantalla completa.
 
@@ -281,7 +281,7 @@ Los módulos futuros (p. ej. selector de modo de pantalla completo, más métric
 | Drawer único reutilizando el `HWND` de eframe | Sin ventanas nuevas ni otro contexto OpenGL; mismas reglas de acrílico y z-order | El panel debe caber en el área de trabajo; si el contenido excede la altura máxima, se desplaza con la rueda |
 | Animación manual por `progress` | Control total de duración, curva, slide y fade sin dependencias ni bucle permanente | El acrílico nativo no puede fundirse por sí mismo: se muestra desde el 60 % y el relleno sólido se funde encima con `veil` |
 | Ajustes de UI en sidecar `config.ui.toml` | No se reescribe el TOML principal (comentarios, claves no editables) | Mientras exista, sus secciones (`ui`, `tray`, `window.hide_tray`, `cards`, `clock`, `hotzones`, `animation`, `drawer`, `media`, `telemetry`, `modules`) tienen prioridad sobre el TOML principal; hay que borrarlo para volver a controlarlas sólo desde `config.toml` |
-| Región de la bandeja | Conserva Inicio y aplicaciones | Puede mostrar el escritorio donde estaban los iconos |
+| Máscaras de controles | Conservan el ancho y el fondo de la barra | Los nombres accesibles dependen del idioma y la versión de Windows |
 | Repintado continuo durante la animación (vsync) | Ritmo de frame del monitor sin temporizador de 16 ms; ~64 fps efectivos frente a ~32 fps con `request_repaint_after(16 ms)` | Sólo mientras dura la animación (≤ 2 s); al terminar se vuelve al repintado bajo demanda |
 | `tr(lang, es, en)` en el punto de uso, sin tablas | Cero dependencias, cero claves huérfanas; los textos quedan junto a su widget | Las cadenas se traducen manualmente en cada archivo; `Auto` sólo distingue español vs. resto (inglés) |
 | Pin como estado global en `[drawer] pinned` | Un único interruptor persistente en el sidecar; coherente entre zonas | No hay pin por zona; el pin no impide que la X o el modo juego cierren el panel |

@@ -786,10 +786,10 @@ pub struct UiConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TrayMode {
-    /// TrayPop + Windows y bandeja del sistema de Windows (por defecto).
+    /// traypop + Windows y bandeja del sistema de Windows (por defecto).
     #[default]
     Both,
-    /// Solo TrayPop: oculta la bandeja de Windows mientras la app está abierta.
+    /// Solo traypop: oculta red, volumen y reloj mientras la app está abierta.
     TraypopOnly,
 }
 
@@ -805,8 +805,8 @@ impl TrayMode {
 
     pub const fn label(self, lang: Lang) -> &'static str {
         match self {
-            Self::Both => tr(lang, "TrayPop + Windows", "TrayPop + Windows"),
-            Self::TraypopOnly => tr(lang, "Solo TrayPop", "Only TrayPop"),
+            Self::Both => tr(lang, "traypop + Windows", "traypop + Windows"),
+            Self::TraypopOnly => tr(lang, "Solo traypop", "Only traypop"),
         }
     }
 }
