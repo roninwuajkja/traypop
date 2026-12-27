@@ -314,7 +314,7 @@ impl TraypopApp {
         }
         let hide_tray = config.window.hide_tray || config.tray.mode == TrayMode::TraypopOnly;
         if let Err(err) = tray.set_hidden(hide_tray) {
-            status_error = Some(format!("No se pudo ocultar la bandeja: {err}"));
+            status_error = Some(format!("No se pudo ocultar la barra de tareas: {err}"));
         }
 
         let today = Local::now().date_naive();
@@ -486,15 +486,15 @@ impl TraypopApp {
         self.config.window.hide_tray || self.config.tray.mode == TrayMode::TraypopOnly
     }
 
-    /// Aplica el modo de bandeja (`traypop + Windows` o `solo traypop`).
+    /// Aplica el modo de barra de tareas (`traypop + Windows` o `solo traypop`).
     fn sync_system_tray(&mut self) {
         let hide = self.system_tray_hidden();
         if let Err(err) = self.tray.set_hidden(hide) {
-            self.status_error = Some(format!("No se pudo ocultar la bandeja: {err}"));
+            self.status_error = Some(format!("No se pudo ocultar la barra de tareas: {err}"));
         }
     }
 
-    /// Mantiene el recorte si Explorer recrea o redimensiona la barra de tareas.
+    /// Mantiene la barra de tareas oculta si Explorer la vuelve a mostrar o la recrea.
     fn maintain_system_tray(&mut self, ctx: &egui::Context, now: Instant) {
         if !self.system_tray_hidden() {
             return;
@@ -1056,7 +1056,7 @@ impl TraypopApp {
                 changed = true;
             }
             // `[window] hide_tray` (barra clásica) es la otra vía para ocultar la
-            // bandeja; al elegir "traypop + bandeja de Windows" se desactiva también.
+            // barra de tareas; al elegir "traypop + barra de tareas" se desactiva también.
             if mode == TrayMode::Both && self.config.window.hide_tray {
                 self.config.window.hide_tray = false;
                 changed = true;

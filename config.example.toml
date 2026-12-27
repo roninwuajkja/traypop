@@ -19,9 +19,11 @@ height = 64.0
 # Native Windows 11 acrylic backdrop (DWM system backdrop). When false, real per-pixel
 # RGBA transparency (panel_opacity) is used without blur.
 acrylic = true
-# Hides the Windows system tray while traypop runs (network, volume, clock/date and
-# tray icons; the rest of the taskbar stays usable). Always restored on exit
-# (normal close, panic or Ctrl+C). For drawer mode use [tray] mode below.
+# Hides the Windows taskbar (Start, search, apps, and the system tray with network,
+# volume, clock/date and tray icons) while traypop runs. On Windows 11 the tray is
+# XAML content of the taskbar, so the whole taskbar is hidden cleanly instead of
+# clipping it. Always restored on exit (normal close, panic or Ctrl+C). For drawer
+# mode use [tray] mode below.
 hide_tray = false
 # Avoids stealing focus on click or wheel (WS_EX_NOACTIVATE).
 no_activate = true
@@ -59,10 +61,10 @@ module_gap = 4.0
 language = "auto"
 
 [tray]
-# While traypop runs: "both" = traypop + Windows system tray (default);
-# "traypop_only" = only traypop: the Windows system tray (network, volume, clock/date,
-# tray icons and overflow chevron) disappears until traypop exits. The rest of the
-# taskbar (Start, search, running apps) stays. Editable in Settings > System tray.
+# While traypop runs: "both" = traypop + Windows taskbar and system tray (default);
+# "traypop_only" = only traypop: the whole Windows taskbar (Start, search, apps,
+# system tray with network, volume, clock/date and tray icons) is hidden until
+# traypop exits or you switch back. Editable in Settings > Windows taskbar.
 mode = "both"
 
 [modules]

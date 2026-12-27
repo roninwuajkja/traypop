@@ -19,20 +19,20 @@ Inside the panel: network, performance, audio, clock, media and profiles.
       Media         large playback controls, show/hide the box while paused
       Profiles      all profiles with one-click apply (and how to add them)
   - Pin button (header): keeps the panel open even when the mouse leaves.
-  - Sliders button (header): Settings (language, Start with Windows, system tray
-    mode "traypop + Windows tray" / "Only traypop", hot zones, animation, box order
-    with Reset order / Confirm, add or remove boxes).
+  - Sliders button (header): Settings (language, Start with Windows, Windows taskbar
+    mode "traypop + Windows taskbar" / "Only traypop", hot zones, animation, box
+    order with Reset order / Confirm, add or remove boxes).
   - Right-click: menu (reload config, configure panel, open config.toml, quit).
   - Mouse wheel inside the panel: scroll the boxes when they do not fit.
 
 The interface follows the Windows display language (Spanish or English); you
 can force a language in Settings. "Use the classic always-visible bar" can be
 chosen in Settings or with `enabled = false` under [hotzones]. With "Only
-traypop" the Windows system tray (network, volume, clock/date and tray icons)
-disappears while traypop runs and comes back when traypop exits; the Start
-button, search and app buttons stay.
+traypop" the whole Windows taskbar (Start, search, apps and the system tray:
+network, volume, clock/date and tray icons) disappears while traypop runs and
+comes back when traypop exits or you switch back.
 
-The edges and the tray choice from the installer are saved in
+The edges and the taskbar choice from the installer are saved in
 %APPDATA%\traypop\config.ui.toml (only when you changed the default selection,
 picked the classic bar or chose "Only traypop"). Change them any time in Settings.
 
@@ -70,7 +70,7 @@ rendimiento, audio, reloj, multimedia y perfiles.
       Perfiles      todos los perfiles para aplicar con un clic (y cómo añadirlos)
   - Botón de pin (cabecera): mantiene el panel abierto aunque el ratón salga.
   - Botón de sliders (cabecera): Ajustes (idioma, iniciar con Windows, modo de
-    bandeja "traypop + bandeja de Windows" / "Solo traypop", zonas, animación,
+    barra de tareas "traypop + barra de tareas" / "Solo traypop", zonas, animación,
     orden de boxs con Restablecer orden / Confirmar, añadir o quitar).
   - Clic derecho: menú (recargar configuración, configurar panel, abrir
     config.toml, salir).
@@ -78,11 +78,12 @@ rendimiento, audio, reloj, multimedia y perfiles.
 
 La interfaz sigue el idioma de pantalla de Windows (español o inglés); puedes
 forzarlo en Ajustes. La barra clásica siempre visible se activa en Ajustes o
-con `enabled = false` en [hotzones]. Con "Solo traypop" la bandeja de Windows
-(red, volumen, reloj/fecha e iconos) desaparece mientras traypop está abierto y
-vuelve al salir; el botón Inicio, la búsqueda y las apps se mantienen.
+con `enabled = false` en [hotzones]. Con "Solo traypop" desaparece toda la barra
+de tareas de Windows (Inicio, búsqueda, apps y la bandeja: red, volumen,
+reloj/fecha e iconos) mientras traypop está abierto y vuelve al salir o cambiar
+de modo.
 
-Los bordes y el modo de bandeja elegidos en el instalador se guardan en
+Los bordes y el modo de barra de tareas elegidos en el instalador se guardan en
 %APPDATA%\traypop\config.ui.toml (solo si cambiaste la selección por defecto,
 elegiste la barra clásica o marcaste "Solo traypop"). Puedes cambiarlo cuando
 quieras en Ajustes.

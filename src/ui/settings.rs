@@ -143,12 +143,12 @@ pub fn show(
     y += 22.0;
 
     // ---------------------------------------------------------------------
-    // Bandeja del sistema de Windows
+    // Barra de tareas de Windows (y su bandeja)
     // ---------------------------------------------------------------------
     painter.text(
         pos2(left, y + 8.0),
         Align2::LEFT_CENTER,
-        tr(lang, "BANDEJA DEL SISTEMA", "SYSTEM TRAY"),
+        tr(lang, "BARRA DE TAREAS DE WINDOWS", "WINDOWS TASKBAR"),
         section_font.clone(),
         Theme::fade(theme.muted, 0.95),
     );
@@ -181,8 +181,8 @@ pub fn show(
     let tray_note_font = body_font((theme.label_size + 1.0).max(9.0));
     let tray_note_1 = tr(
         lang,
-        "Solo traypop oculta la bandeja de Windows (red, volumen, reloj e iconos)",
-        "Only traypop hides the Windows tray (network, volume, clock and icons)",
+        "Solo traypop oculta la barra de tareas (Inicio, búsqueda, apps y bandeja)",
+        "Only traypop hides the Windows taskbar (Start, search, apps and tray)",
     );
     let tray_note_2 = tr(
         lang,
