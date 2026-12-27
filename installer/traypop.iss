@@ -6,7 +6,7 @@
 ; genera el SHA-256 en dist\).
 
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "0.1.1"
 #endif
 #define AppName "traypop"
 #define AppExe "traypop.exe"

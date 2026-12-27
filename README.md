@@ -22,11 +22,12 @@
 **Instalador (recomendado):** descarga `traypop-<versión>-windows-x86_64-setup.exe` desde [Releases](https://github.com/roninwuajkja/traypop/releases/latest) y ejecútalo.
 
 - Instala **por usuario** en `%LOCALAPPDATA%\Programs\traypop` (no pide administrador), crea el acceso directo en el menú Inicio y una entrada en *Aplicaciones instaladas*; opcionalmente puede añadir inicio automático con Windows y acceso directo en el escritorio.
-- **Instalación silenciosa:** `traypop-0.1.0-windows-x86_64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
+- **Instalación silenciosa:** `traypop-0.1.1-windows-x86_64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
+- **Versión portable:** `traypop-0.1.1-windows-x86_64-portable.zip` contiene `traypop.exe`, `README.md`, `LICENSE` y `config.example.toml`; descomprímela y ejecuta `traypop.exe` sin instalar nada.
 - **Desinstalar:** *Configuración → Aplicaciones → Aplicaciones instaladas → traypop* (o `unins000.exe` en la carpeta de instalación). Elimina también `%APPDATA%\traypop`.
-- Cada release incluye el instalador y su archivo `.sha256`; los binarios se compilan y publican con GitHub Actions y atestación de procedencia (`actions/attest-build-provenance`).
+- Cada release incluye instalador, ZIP portable y los `.sha256` de ambos; los archivos se compilan y publican con GitHub Actions y atestación de procedencia (`actions/attest-build-provenance`).
 - El ejecutable no está firmado con un certificado de código: SmartScreen puede avisar la primera vez (*Más información → Ejecutar de todas formas*).
-- Ficha en [Rustyard](https://rustyard.store/): propuesta enviada en [rustyardorg/rustyard#662](https://github.com/rustyardorg/rustyard/pull/662); el catálogo la publica en `https://rustyard.store/apps/traypop/` cuando los mantenedores la aceptan.
+- Ficha en [Rustyard](https://rustyard.store/): propuesta enviada en [rustyardorg/rustyard#662](https://github.com/rustyardorg/rustyard/pull/662); el catálogo la publica en `https://rustyard.store/apps/traypop/` cuando los mantenedores la aceptan. El catálogo instala la versión portable (ZIP); el instalador Inno Setup queda para descarga directa.
 
 ¿Prefieres compilarlo tú? Consulta [Compilar y ejecutar desde el código](#compilar-y-ejecutar-desde-el-código).
 
@@ -312,7 +313,8 @@ Build `--release` con `traypop.exe` (icono y versión incrustados), Windows 11 P
 | Métrica | Resultado |
 |---|---|
 | Binario (`traypop.exe`) | **5,46 MB** (5 725 184 bytes), +56 KB sobre la misma build sin recursos de icono/versión |
-| Instalador (`traypop-0.1.0-windows-x86_64-setup.exe`) | **3,84 MB** (4 027 573 bytes; compresión LZMA2/máx de Inno Setup) |
+| Instalador (`traypop-0.1.1-windows-x86_64-setup.exe`) | **3,84 MB** (4 028 731 bytes; compresión LZMA2/máx de Inno Setup) |
+| Portable (`traypop-0.1.1-windows-x86_64-portable.zip`) | **2,44 MB** (2 563 062 bytes; ZIP óptimo con `traypop.exe`, README, LICENSE y plantilla) |
 | Arranque en modo hot zones | ventana (oculta) creada a los **20–35 ms** de iniciar el proceso (3 arranques en caliente) |
 | Arranque en modo clásico (`enabled = false`) | barra visible a los **126–155 ms** (3 arranques en caliente, medido desde la creación del proceso) |
 | Primera apertura por zona (80 ms de retardo + 220 ms de animación) | ventana visible a los **198–230 ms** de entrar en la zona; animación completa en ~430 ms |
@@ -379,9 +381,13 @@ Build `--release` con `traypop.exe` (icono y versión incrustados), Windows 11 P
     - el `traypop.exe` instalado sin argumentos crea `%APPDATA%\traypop\config.toml`, arranca oculto y abre el panel al pasar el ratón por `top_left` (título «traypop» en la cabecera); capturas nuevas en `docs/screenshots/`;
     - desinstalación silenciosa (`unins000.exe /VERYSILENT`): elimina la carpeta de instalación, el acceso directo, la clave de desinstalación y `%APPDATA%\traypop`;
   - **Publicación (GitHub):**
-    - repositorio público [roninwuajkja/traypop](https://github.com/roninwuajkja/traypop) con CI (`ci.yml`: fmt, clippy y 28 tests en `windows-latest`) y `release.yml` (tests, `cargo build --release`, Inno Setup, atestación con `actions/attest-build-provenance@v4` y `gh release create`);
-    - release [v0.1.0](https://github.com/roninwuajkja/traypop/releases/tag/v0.1.0) con `traypop-0.1.0-windows-x86_64-setup.exe` (4 010 383 bytes) y su `.sha256`; hash comprobado tras descargar (`dfdbd76b…19f7`) y `gh attestation verify` correcto;
-    - instalación silenciosa probada con el instalador descargado de la release: archivos, acceso directo, entrada en *Aplicaciones instaladas* (`traypop 0.1.0`), arranque oculto, apertura por zona `top_left`, creación de `%APPDATA%\traypop\config.toml` y cierre con X;
+    - repositorio público [roninwuajkja/traypop](https://github.com/roninwuajkja/traypop) con CI (`ci.yml`: fmt, clippy y 28 tests en `windows-latest`) y `release.yml` (tests, `cargo build --release --locked`, Inno Setup, ZIP portable, atestación con `actions/attest-build-provenance@v4` y `gh release create`);
+    - releases [v0.1.0](https://github.com/roninwuajkja/traypop/releases/tag/v0.1.0) y [v0.1.1](https://github.com/roninwuajkja/traypop/releases/tag/v0.1.1) (vigente) con instalador, ZIP portable y los `.sha256` de ambos; hashes comprobados tras descargar y `gh attestation verify` correcto;
+    - `traypop.exe --version` imprime `traypop 0.1.1` y `--help` lista el uso; ninguna de las dos crea configuración ni ventana;
+    - instalación silenciosa probada con el instalador descargado de la release: archivos, acceso directo, entrada en *Aplicaciones instaladas*, arranque oculto, apertura por zona `top_left`, creación de `%APPDATA%\traypop\config.toml` y cierre con X;
+  - **Rustyard ([PR #662](https://github.com/rustyardorg/rustyard/pull/662)):**
+    - comprobación automática de la v0.1.0: Provenance ✅, Source commit ✅, Dependencies ✅, Red flags ✅ (41 archivos), Source review 👀 no ejecutada, Publisher ➖ (cuenta con menos de 90 días), Build match ➖ (instalador empaquetado), VirusTotal ❌ (APEX, Cylance y DeepInstinct marcan el `.exe` de Inno Setup: 3 de 63 motores; el límite es 2);
+    - la v0.1.1 añade el ZIP portable y el manifiesto pasa a `type = "zip"` con `asset_pattern = "traypop-*-windows-x86_64-portable.zip"` para que Rustyard instale desde ahí; estado de la nueva comprobación en el PR;
   - **Pruebas previas conservadas:** barra completa con red, telemetría, audio, reloj y multimedia SMTC; rueda/mute/arrastre y cambio de volumen externo reflejado por el worker; mezclador con dispositivos de salida/entrada y sesiones reales (`brave.exe`, `Mystify.exe`, etc.); panel de red con IP/puerta de enlace y **Copiar IP** verificado en el portapapeles; panel de rendimiento con CPU/RAM/GPU/VRAM y top 5 procesos; finalización de un proceso de prueba; calendario con navegación a enero 2027 y vuelta con *Hoy*; pausa/reanudación real vía SMTC; perfiles de volumen (55 % / 30 %), salida (G733 ↔ Realtek Digital Output) y refresco (360 Hz ↔ 120 Hz); modo pantalla completa; recarga en caliente, configuración inválida, `hide_tray` + salida limpia, Ctrl+C y pruebas previas de menú contextual.
 
 ## Trabajo futuro

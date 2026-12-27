@@ -30,12 +30,17 @@ fn window_icon() -> egui::IconData {
 enum Cli {
     Run { config: Option<PathBuf> },
     Help,
+    Version,
 }
 
 fn main() -> ExitCode {
     match parse_cli() {
         Ok(Cli::Help) => {
             print_help();
+            ExitCode::SUCCESS
+        }
+        Ok(Cli::Version) => {
+            println!("{APP_NAME} {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
         Ok(Cli::Run { config }) => run(config),
@@ -141,6 +146,7 @@ fn parse_cli() -> Result<Cli, String> {
         let text = arg.to_string_lossy();
         match text.as_ref() {
             "-h" | "--help" => return Ok(Cli::Help),
+            "-V" | "--version" => return Ok(Cli::Version),
             "-c" | "--config" => {
                 let value = args
                     .next()
@@ -160,7 +166,8 @@ fn print_help() {
          reloj, multimedia y perfiles; con barra clásica opcional (hotzones.enabled = false)\n\n\
          USO:\n    traypop [--config <ruta>]\n\n\
          OPCIONES:\n    -c, --config <ruta>   Archivo TOML (por defecto %APPDATA%\\traypop\\config.toml)\n    \
-         -h, --help            Muestra esta ayuda\n\n\
+         -h, --help            Muestra esta ayuda\n    \
+         -V, --version         Muestra la versión y sale\n\n\
          INTERACCIÓN:\n    \
          Zonas sensibles            Pasa el ratón por el borde (superior, izquierdo o derecho)\n    \
                                     y el panel se abre junto a esa zona; al salir se cierra\n    \

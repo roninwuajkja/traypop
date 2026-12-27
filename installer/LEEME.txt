@@ -1,5 +1,5 @@
-traypop 0.1.0 — panel desplegable para los bordes de Windows 11
-================================================================
+traypop — panel desplegable para los bordes de Windows 11
+=========================================================
 
 traypop ya está instalado en tu cuenta de usuario.
 
