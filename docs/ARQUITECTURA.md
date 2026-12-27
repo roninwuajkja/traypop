@@ -46,7 +46,7 @@ raíz/
 ├── build.rs              # winresource: icono (assets/icon.ico) y propiedades de versión del .exe
 ├── assets/               # icon.png (256), icon.ico (multirresolución), icon-64.rgba (icono de ventana egui)
 ├── installer/            # traypop.iss (Inno Setup 6), LEEME.txt, RELEASE_NOTES.md
-├── scripts/              # build-installer.ps1 (cargo release + ISCC + SHA-256 en dist/)
+├── scripts/              # build-installer.ps1 (cargo release, ISCC, ZIP portable y SHA-256 en dist/)
 └── .github/workflows/    # ci.yml (fmt/clippy/tests), release.yml (build + instalador + atestación + release)
 src/
 ├── main.rs               # + icono de ventana embebido (include_bytes! de assets/icon-64.rgba)

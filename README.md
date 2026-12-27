@@ -189,6 +189,7 @@ USO:
 OPCIONES:
     -c, --config <ruta>   Archivo TOML
     -h, --help            Ayuda
+    -V, --version         Versión
 ```
 
 ## Interacción
@@ -312,9 +313,9 @@ Build `--release` con `traypop.exe` (icono y versión incrustados), Windows 11 P
 
 | Métrica | Resultado |
 |---|---|
-| Binario (`traypop.exe`) | **5,46 MB** (5 725 184 bytes), +56 KB sobre la misma build sin recursos de icono/versión |
-| Instalador (`traypop-0.1.1-windows-x86_64-setup.exe`) | **3,84 MB** (4 028 731 bytes; compresión LZMA2/máx de Inno Setup) |
-| Portable (`traypop-0.1.1-windows-x86_64-portable.zip`) | **2,44 MB** (2 563 062 bytes; ZIP óptimo con `traypop.exe`, README, LICENSE y plantilla) |
+| Binario (`traypop.exe`, release v0.1.1 compilada en CI) | **5,39 MB** (5 650 944 bytes); 5,46 MB (5 725 184 bytes) en la build local con Rust 1.100.1 |
+| Instalador (`traypop-0.1.1-windows-x86_64-setup.exe`) | **3,83 MB** (4 010 570 bytes; compresión LZMA2/máx de Inno Setup) |
+| Portable (`traypop-0.1.1-windows-x86_64-portable.zip`) | **2,42 MB** (2 536 781 bytes; ZIP con `traypop.exe`, README, LICENSE y plantilla) |
 | Arranque en modo hot zones | ventana (oculta) creada a los **20–35 ms** de iniciar el proceso (3 arranques en caliente) |
 | Arranque en modo clásico (`enabled = false`) | barra visible a los **126–155 ms** (3 arranques en caliente, medido desde la creación del proceso) |
 | Primera apertura por zona (80 ms de retardo + 220 ms de animación) | ventana visible a los **198–230 ms** de entrar en la zona; animación completa en ~430 ms |
@@ -382,12 +383,12 @@ Build `--release` con `traypop.exe` (icono y versión incrustados), Windows 11 P
     - desinstalación silenciosa (`unins000.exe /VERYSILENT`): elimina la carpeta de instalación, el acceso directo, la clave de desinstalación y `%APPDATA%\traypop`;
   - **Publicación (GitHub):**
     - repositorio público [roninwuajkja/traypop](https://github.com/roninwuajkja/traypop) con CI (`ci.yml`: fmt, clippy y 28 tests en `windows-latest`) y `release.yml` (tests, `cargo build --release --locked`, Inno Setup, ZIP portable, atestación con `actions/attest-build-provenance@v4` y `gh release create`);
-    - releases [v0.1.0](https://github.com/roninwuajkja/traypop/releases/tag/v0.1.0) y [v0.1.1](https://github.com/roninwuajkja/traypop/releases/tag/v0.1.1) (vigente) con instalador, ZIP portable y los `.sha256` de ambos; hashes comprobados tras descargar y `gh attestation verify` correcto;
-    - `traypop.exe --version` imprime `traypop 0.1.1` y `--help` lista el uso; ninguna de las dos crea configuración ni ventana;
-    - instalación silenciosa probada con el instalador descargado de la release: archivos, acceso directo, entrada en *Aplicaciones instaladas*, arranque oculto, apertura por zona `top_left`, creación de `%APPDATA%\traypop\config.toml` y cierre con X;
+    - releases [v0.1.0](https://github.com/roninwuajkja/traypop/releases/tag/v0.1.0) y [v0.1.1](https://github.com/roninwuajkja/traypop/releases/tag/v0.1.1) (vigente, marcada *Latest*): la v0.1.1 publica `traypop-0.1.1-windows-x86_64-setup.exe` (4 010 570 bytes; SHA-256 `de524d52…b0b8e7`), `traypop-0.1.1-windows-x86_64-portable.zip` (2 536 781 bytes; SHA-256 `e706ddb8…3640ba`) y los `.sha256` de ambos; hashes comprobados tras descargar y `gh attestation verify` correcto en los dos archivos;
+    - `traypop.exe --version` imprime `traypop 0.1.1` y `--help` lista el uso (ambos con código 0, sin crear configuración ni ventana);
+    - ZIP portable descargado y descomprimido: `traypop.exe --version` → `traypop 0.1.1`; instalación silenciosa del instalador descargado de la release y **actualización in-place 0.1.0 → 0.1.1** correcta (versión de archivo y de *Aplicaciones instaladas* = 0.1.1), acceso directo en el menú Inicio, arranque oculto, apertura por zona `top_left`, creación de `%APPDATA%\traypop\config.toml` y cierre con X;
   - **Rustyard ([PR #662](https://github.com/rustyardorg/rustyard/pull/662)):**
-    - comprobación automática de la v0.1.0: Provenance ✅, Source commit ✅, Dependencies ✅, Red flags ✅ (41 archivos), Source review 👀 no ejecutada, Publisher ➖ (cuenta con menos de 90 días), Build match ➖ (instalador empaquetado), VirusTotal ❌ (APEX, Cylance y DeepInstinct marcan el `.exe` de Inno Setup: 3 de 63 motores; el límite es 2);
-    - la v0.1.1 añade el ZIP portable y el manifiesto pasa a `type = "zip"` con `asset_pattern = "traypop-*-windows-x86_64-portable.zip"` para que Rustyard instale desde ahí; estado de la nueva comprobación en el PR;
+    - comprobación automática de la v0.1.0: Provenance ✅, Source commit ✅, Dependencies ✅, Red flags ✅, Publisher ➖ (cuenta con menos de 90 días), Build match ➖, VirusTotal ❌ (APEX, Cylance y DeepInstinct marcaban el `.exe` de Inno Setup: 3 de 63 motores; el límite es 2);
+    - la v0.1.1 añade el ZIP portable y el manifiesto instala desde él (`type = "zip"`, `asset_pattern = "traypop-*-windows-x86_64-portable.zip"`). Nueva comprobación (commit `ce22919` del fork): **VirusTotal ✅ 0 de 64 motores**, Provenance ✅, Source commit ✅, Dependencies ✅, Red flags ✅ (41 archivos), Build match ✅ (40 crates del ZIP en `Cargo.lock`), Publisher ➖, Sandbox ➖ (no hay binario Linux); queda 👀 **Source review** (la ejecuta un mantenedor) y el merge. Etiqueta actual del PR: `waiting on maintainer`, sin fallos; cuando se mergee aparecerá en `https://rustyard.store/apps/traypop/`;
   - **Pruebas previas conservadas:** barra completa con red, telemetría, audio, reloj y multimedia SMTC; rueda/mute/arrastre y cambio de volumen externo reflejado por el worker; mezclador con dispositivos de salida/entrada y sesiones reales (`brave.exe`, `Mystify.exe`, etc.); panel de red con IP/puerta de enlace y **Copiar IP** verificado en el portapapeles; panel de rendimiento con CPU/RAM/GPU/VRAM y top 5 procesos; finalización de un proceso de prueba; calendario con navegación a enero 2027 y vuelta con *Hoy*; pausa/reanudación real vía SMTC; perfiles de volumen (55 % / 30 %), salida (G733 ↔ Realtek Digital Output) y refresco (360 Hz ↔ 120 Hz); modo pantalla completa; recarga en caliente, configuración inválida, `hide_tray` + salida limpia, Ctrl+C y pruebas previas de menú contextual.
 
 ## Trabajo futuro
