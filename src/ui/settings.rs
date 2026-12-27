@@ -1,16 +1,20 @@
 //! Ajustes editables desde la propia app (se aplican y guardan al instante).
 
-use eframe::egui::{Align2, CornerRadius, Rect, Ui, pos2, vec2};
+use eframe::egui::{Align2, CornerRadius, Rect, Stroke, StrokeKind, Ui, pos2, vec2};
 
-use crate::config::{AnimationStyle, Config, Easing, HotZone, ModuleKind, UiLanguage};
+use crate::config::{AnimationStyle, Config, Easing, HotZone, ModuleKind, TrayMode, UiLanguage};
 use crate::i18n::{Lang, tr};
 use crate::ui::theme::{Theme, body_font, display_font};
-use crate::ui::widgets::{self, BtnKind};
+use crate::ui::widgets::{self, BtnKind, truncate_text};
 
 #[derive(Debug, Default)]
 pub struct SettingsActions {
     pub set_language: Option<UiLanguage>,
+    pub set_tray_mode: Option<TrayMode>,
     pub toggle_autostart: bool,
+    pub reset_order: bool,
+    pub confirm_reset: bool,
+    pub cancel_reset: bool,
     pub toggle_hotzones: bool,
     pub toggle_zone: Option<HotZone>,
     pub set_thickness: Option<f32>,
@@ -34,6 +38,7 @@ pub fn show(
     cfg: &Config,
     scroll: f32,
     autostart: bool,
+    reset_pending: bool,
 ) -> SettingsActions {
     let mut actions = SettingsActions::default();
     let painter = ui.painter().clone();
@@ -136,6 +141,69 @@ pub fn show(
         Theme::fade(theme.muted, 0.8),
     );
     y += 22.0;
+
+    // ---------------------------------------------------------------------
+    // Bandeja del sistema de Windows
+    // ---------------------------------------------------------------------
+    painter.text(
+        pos2(left, y + 8.0),
+        Align2::LEFT_CENTER,
+        tr(lang, "BANDEJA DEL SISTEMA", "SYSTEM TRAY"),
+        section_font.clone(),
+        Theme::fade(theme.muted, 0.95),
+    );
+    y += 24.0;
+    let tray_only = cfg.tray.mode == TrayMode::TraypopOnly || cfg.window.hide_tray;
+    let mut x = left;
+    for (index, mode) in TrayMode::ALL.iter().enumerate() {
+        let label = mode.label(lang);
+        let label_w = widgets::text_width(&painter, label, display_font(11.0)) + 20.0;
+        if x + label_w > right && x > left {
+            x = left;
+            y += 30.0;
+        }
+        let rect = Rect::from_min_size(pos2(x, y), vec2(label_w, 26.0));
+        let active = match mode {
+            TrayMode::Both => !tray_only,
+            TrayMode::TraypopOnly => tray_only,
+        };
+        let kind = if active {
+            BtnKind::ChipActive
+        } else {
+            BtnKind::Chip
+        };
+        if widgets::button(ui, ("set-tray-mode", index), rect, label, theme, kind).clicked() {
+            actions.set_tray_mode = Some(*mode);
+        }
+        x += label_w + 6.0;
+    }
+    y += 32.0;
+    let tray_note_font = body_font((theme.label_size + 1.0).max(9.0));
+    let tray_note_1 = tr(
+        lang,
+        "Solo traypop oculta la bandeja de Windows (red, volumen, reloj e iconos)",
+        "Only traypop hides the Windows tray (network, volume, clock and icons)",
+    );
+    let tray_note_2 = tr(
+        lang,
+        "mientras traypop está abierto; se restaura al salir.",
+        "while traypop runs; restored when it exits.",
+    );
+    painter.text(
+        pos2(left, y + 2.0),
+        Align2::LEFT_CENTER,
+        widgets::truncate_text(&painter, tray_note_1, tray_note_font.clone(), width),
+        tray_note_font.clone(),
+        Theme::fade(theme.muted, 0.8),
+    );
+    painter.text(
+        pos2(left, y + 16.0),
+        Align2::LEFT_CENTER,
+        widgets::truncate_text(&painter, tray_note_2, tray_note_font.clone(), width),
+        tray_note_font,
+        Theme::fade(theme.muted, 0.8),
+    );
+    y += 32.0;
 
     // ---------------------------------------------------------------------
     // Zonas de apertura
@@ -370,9 +438,104 @@ pub fn show(
         section_font.clone(),
         Theme::fade(theme.muted, 0.95),
     );
-    y += 24.0;
+    if !reset_pending {
+        let reset_label = tr(lang, "Restablecer orden", "Reset order");
+        let reset_w = widgets::text_width(&painter, reset_label, display_font(10.0)) + 18.0;
+        let reset_rect = Rect::from_min_size(pos2(right - reset_w, y - 1.0), vec2(reset_w, 22.0));
+        if widgets::button(
+            ui,
+            "set-order-reset",
+            reset_rect,
+            reset_label,
+            theme,
+            BtnKind::Chip,
+        )
+        .clicked()
+        {
+            actions.reset_order = true;
+        }
+    }
+    y += 26.0;
 
-    let modules = cfg.effective_modules();
+    if reset_pending {
+        // Restablecimiento pendiente de confirmación: se muestra el orden por defecto.
+        let banner = Rect::from_min_size(pos2(left, y), vec2(width, 36.0));
+        painter.rect_filled(
+            banner,
+            CornerRadius::same(9),
+            Theme::fade(theme.accent, 0.12),
+        );
+        painter.rect_stroke(
+            banner.shrink(0.5),
+            CornerRadius::same(9),
+            Stroke::new(1.0, Theme::fade(theme.accent, 0.45)),
+            StrokeKind::Inside,
+        );
+        let cancel_label = tr(lang, "Cancelar", "Cancel");
+        let confirm_label = tr(lang, "Confirmar", "Confirm");
+        let confirm_w = widgets::text_width(&painter, confirm_label, display_font(10.5)) + 20.0;
+        let cancel_w = widgets::text_width(&painter, cancel_label, display_font(10.5)) + 20.0;
+        let confirm_rect = Rect::from_center_size(
+            pos2(banner.right() - 8.0 - confirm_w * 0.5, banner.center().y),
+            vec2(confirm_w, 24.0),
+        );
+        let cancel_rect = Rect::from_center_size(
+            pos2(
+                confirm_rect.left() - 6.0 - cancel_w * 0.5,
+                banner.center().y,
+            ),
+            vec2(cancel_w, 24.0),
+        );
+        if widgets::button(
+            ui,
+            "set-order-confirm",
+            confirm_rect,
+            confirm_label,
+            theme,
+            BtnKind::ChipActive,
+        )
+        .clicked()
+        {
+            actions.confirm_reset = true;
+        }
+        if widgets::button(
+            ui,
+            "set-order-cancel",
+            cancel_rect,
+            cancel_label,
+            theme,
+            BtnKind::Chip,
+        )
+        .clicked()
+        {
+            actions.cancel_reset = true;
+        }
+        let text_max = (cancel_rect.left() - banner.left() - 16.0).max(60.0);
+        let small = body_font((theme.label_size + 1.3).max(9.3));
+        painter.text(
+            pos2(banner.left() + 10.0, banner.center().y),
+            Align2::LEFT_CENTER,
+            truncate_text(
+                &painter,
+                tr(
+                    lang,
+                    "¿Aplicar el orden por defecto?",
+                    "Apply the default order?",
+                ),
+                small.clone(),
+                text_max,
+            ),
+            small,
+            theme.text,
+        );
+        y += 44.0;
+    }
+
+    let modules: Vec<ModuleKind> = if reset_pending {
+        ModuleKind::ALL.to_vec()
+    } else {
+        cfg.effective_modules()
+    };
     let can_remove = modules.len() > 1;
     for (index, module) in modules.iter().enumerate() {
         let row = Rect::from_min_size(pos2(left, y), vec2(width, 32.0));
@@ -388,6 +551,19 @@ pub fn show(
             display_font(11.5),
             theme.text,
         );
+
+        if reset_pending {
+            let tag_font = body_font((theme.label_size + 1.0).max(9.0));
+            painter.text(
+                pos2(row.right() - 10.0, row.center().y),
+                Align2::RIGHT_CENTER,
+                tr(lang, "por defecto", "default"),
+                tag_font,
+                Theme::fade(theme.muted, 0.85),
+            );
+            y += 36.0;
+            continue;
+        }
 
         let btn = 26.0;
         let gap = 4.0;
@@ -436,49 +612,52 @@ pub fn show(
         y += 36.0;
     }
 
-    let missing: Vec<ModuleKind> = ModuleKind::ALL
-        .iter()
-        .copied()
-        .filter(|module| !modules.contains(module))
-        .collect();
-    if missing.is_empty() {
-        painter.text(
-            pos2(left, y + 8.0),
-            Align2::LEFT_CENTER,
-            tr(
-                lang,
-                "Todas las boxs están añadidas.",
-                "All boxes are added.",
-            ),
-            small_font.clone(),
-            Theme::fade(theme.muted, 0.8),
-        );
-        y += 24.0;
-    } else {
-        painter.text(
-            pos2(left, y + 8.0),
-            Align2::LEFT_CENTER,
-            tr(lang, "Añadir box:", "Add box:"),
-            small_font.clone(),
-            Theme::fade(theme.muted, 0.95),
-        );
-        y += 20.0;
-        let mut x = left;
-        for (index, module) in missing.iter().enumerate() {
-            let label = module.label(lang);
-            let label_w = widgets::text_width(&painter, label, display_font(11.0)) + 22.0;
-            if x + label_w > right && x > left {
-                x = left;
-                y += 30.0;
+    if !reset_pending {
+        let missing: Vec<ModuleKind> = ModuleKind::ALL
+            .iter()
+            .copied()
+            .filter(|module| !modules.contains(module))
+            .collect();
+        if missing.is_empty() {
+            painter.text(
+                pos2(left, y + 8.0),
+                Align2::LEFT_CENTER,
+                tr(
+                    lang,
+                    "Todas las boxs están añadidas.",
+                    "All boxes are added.",
+                ),
+                small_font.clone(),
+                Theme::fade(theme.muted, 0.8),
+            );
+            y += 24.0;
+        } else {
+            painter.text(
+                pos2(left, y + 8.0),
+                Align2::LEFT_CENTER,
+                tr(lang, "Añadir box:", "Add box:"),
+                small_font.clone(),
+                Theme::fade(theme.muted, 0.95),
+            );
+            y += 20.0;
+            let mut x = left;
+            for (index, module) in missing.iter().enumerate() {
+                let label = module.label(lang);
+                let label_w = widgets::text_width(&painter, label, display_font(11.0)) + 22.0;
+                if x + label_w > right && x > left {
+                    x = left;
+                    y += 30.0;
+                }
+                let rect = Rect::from_min_size(pos2(x, y), vec2(label_w, 26.0));
+                if widgets::button(ui, ("set-add", index), rect, label, theme, BtnKind::Chip)
+                    .clicked()
+                {
+                    actions.add_module = Some(*module);
+                }
+                x += label_w + 6.0;
             }
-            let rect = Rect::from_min_size(pos2(x, y), vec2(label_w, 26.0));
-            if widgets::button(ui, ("set-add", index), rect, label, theme, BtnKind::Chip).clicked()
-            {
-                actions.add_module = Some(*module);
-            }
-            x += label_w + 6.0;
+            y += 32.0;
         }
-        y += 32.0;
     }
 
     y += 4.0;

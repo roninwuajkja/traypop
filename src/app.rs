@@ -11,7 +11,7 @@ use eframe::egui::{
 };
 
 use crate::APP_NAME;
-use crate::config::{self, Config, Easing, HotZone, InitialConfig, ModuleKind};
+use crate::config::{self, Config, Easing, HotZone, InitialConfig, ModuleKind, TrayMode};
 use crate::config_watcher::{self, ConfigWatcher};
 use crate::i18n::{Lang, tr};
 use crate::platform::audio::{AudioCommand, AudioService};
@@ -29,10 +29,11 @@ use crate::ui::modules::{
 };
 use crate::ui::settings::SettingsActions;
 use crate::ui::theme::{self, Theme};
-use crate::ui::{drawer, panels, settings};
+use crate::ui::{card_details, drawer, panels, settings};
 
 const WATCHER_DEBOUNCE: Duration = Duration::from_millis(180);
 const ANCHOR_CHECK_INTERVAL: Duration = Duration::from_secs(2);
+const TRAY_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 const CLOCK_WAKE_MARGIN: Duration = Duration::from_millis(12);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +62,8 @@ impl PanelKind {
 enum DrawerScreen {
     Dashboard,
     Settings,
+    /// Ficha ampliada de una caja (doble clic en la caja).
+    Card(ModuleKind),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +87,10 @@ struct DrawerSession {
     content_height: f32,
     max_scroll: f32,
     opacity: f32,
+    /// Velo de transición del fondo durante el relevo al acrílico (1 = fondo sólido, 0 = acrílico).
+    veil: f32,
+    /// En Ajustes: se pidió restablecer el orden de las cajas y falta confirmar.
+    reset_order_pending: bool,
     /// Último rectángulo aplicado a la ventana (evita SetWindowPos redundantes).
     applied: Option<Placement>,
     last_frame: Instant,
@@ -197,6 +204,7 @@ pub struct TraypopApp {
     reload_due: Option<Instant>,
     last_anchor_check: Instant,
     last_fullscreen_check: Instant,
+    last_tray_check: Instant,
     game_hidden: bool,
     backdrop: AcrylicBackdrop,
     placement: Option<Placement>,
@@ -304,7 +312,8 @@ impl TraypopApp {
                 status_error = Some(format!("Acrílico nativo no disponible: {err}"));
             }
         }
-        if let Err(err) = tray.set_hidden(config.window.hide_tray) {
+        let hide_tray = config.window.hide_tray || config.tray.mode == TrayMode::TraypopOnly;
+        if let Err(err) = tray.set_hidden(hide_tray) {
             status_error = Some(format!("No se pudo ocultar la bandeja: {err}"));
         }
 
@@ -338,6 +347,7 @@ impl TraypopApp {
             reload_due: None,
             last_anchor_check: Instant::now(),
             last_fullscreen_check: Instant::now() - Duration::from_secs(10),
+            last_tray_check: Instant::now(),
             game_hidden: false,
             backdrop,
             placement,
@@ -434,7 +444,6 @@ impl TraypopApp {
         ));
 
         self.theme = Theme::from_config(&new_config.theme);
-        let hide_tray = new_config.window.hide_tray;
         let no_activate = new_config.window.no_activate;
         let hotzones_cfg = new_config.hotzones.clone();
         self.config = new_config;
@@ -469,10 +478,32 @@ impl TraypopApp {
             win32::set_overlay_visible(self.hwnd, true);
             self.reposition_window(ctx);
         }
-        if let Err(err) = self.tray.set_hidden(hide_tray) {
+        self.sync_system_tray();
+        ctx.request_repaint();
+    }
+
+    fn system_tray_hidden(&self) -> bool {
+        self.config.window.hide_tray || self.config.tray.mode == TrayMode::TraypopOnly
+    }
+
+    /// Aplica el modo de bandeja (`traypop + Windows` o `solo traypop`).
+    fn sync_system_tray(&mut self) {
+        let hide = self.system_tray_hidden();
+        if let Err(err) = self.tray.set_hidden(hide) {
             self.status_error = Some(format!("No se pudo ocultar la bandeja: {err}"));
         }
-        ctx.request_repaint();
+    }
+
+    /// Mantiene el recorte si Explorer recrea o redimensiona la barra de tareas.
+    fn maintain_system_tray(&mut self, ctx: &egui::Context, now: Instant) {
+        if !self.system_tray_hidden() {
+            return;
+        }
+        if now.duration_since(self.last_tray_check) >= TRAY_CHECK_INTERVAL {
+            self.last_tray_check = now;
+            self.tray.ensure();
+        }
+        ctx.request_repaint_after(TRAY_CHECK_INTERVAL);
     }
 
     fn sync_acrylic(&mut self) {
@@ -581,6 +612,8 @@ impl TraypopApp {
             content_height: 0.0,
             max_scroll: 0.0,
             opacity: 1.0,
+            veil: 0.0,
+            reset_order_pending: false,
             applied: None,
             last_frame: now,
         });
@@ -590,12 +623,8 @@ impl TraypopApp {
     }
 
     fn open_settings(&mut self, ctx: &egui::Context) {
-        if let Some(session) = self.drawer.as_mut() {
-            session.screen = DrawerScreen::Settings;
-            session.scroll = 0.0;
-            session.closing = false;
-            session.last_frame = Instant::now();
-            ctx.request_repaint();
+        if self.drawer.is_some() {
+            self.switch_drawer_screen(DrawerScreen::Settings, ctx);
         } else {
             self.open_drawer(
                 HotZone::RightTop,
@@ -603,6 +632,40 @@ impl TraypopApp {
                 DrawerScreen::Settings,
                 ctx,
             );
+        }
+    }
+
+    /// Cambia la pantalla del drawer abierto aplicando los efectos laterales:
+    /// los detalles de audio (dispositivos y sesiones) sólo se refrescan mientras
+    /// está abierta la ficha de Audio.
+    fn switch_drawer_screen(&mut self, screen: DrawerScreen, ctx: &egui::Context) {
+        let Some(state) = self.drawer.as_mut() else {
+            return;
+        };
+        let old = state.screen;
+        if old == screen {
+            return;
+        }
+        let was_audio = old == DrawerScreen::Card(ModuleKind::Audio);
+        let is_audio = screen == DrawerScreen::Card(ModuleKind::Audio);
+        state.screen = screen;
+        state.scroll = 0.0;
+        state.closing = false;
+        state.left_since = None;
+        state.reset_order_pending = false;
+        state.last_frame = Instant::now();
+        if is_audio && !was_audio {
+            self.audio.send(AudioCommand::SetDetailsActive(true));
+            self.audio.send(AudioCommand::RefreshDetails);
+        } else if was_audio && !is_audio {
+            self.audio.send(AudioCommand::SetDetailsActive(false));
+        }
+        ctx.request_repaint();
+    }
+
+    fn deactivate_card_details(&mut self, screen: DrawerScreen) {
+        if screen == DrawerScreen::Card(ModuleKind::Audio) {
+            self.audio.send(AudioCommand::SetDetailsActive(false));
         }
     }
 
@@ -649,6 +712,7 @@ impl TraypopApp {
             }
         }
         if session.closing && session.progress <= 0.0001 {
+            self.deactivate_card_details(session.screen);
             self.drawer = None;
             self.finish_close_drawer(ctx);
             return;
@@ -665,11 +729,15 @@ impl TraypopApp {
         // Altura deseada según el contenido actual.
         let desired_height = match session.screen {
             DrawerScreen::Dashboard => {
-                let modules =
-                    drawer::dashboard_modules(&self.config, self.media_snapshot.available);
+                let modules = drawer::dashboard_modules(
+                    &self.config,
+                    self.media_snapshot.available,
+                    self.media_snapshot.playing,
+                );
                 56.0 + drawer::dashboard_content_height(&modules, &self.config) + 10.0
             }
             DrawerScreen::Settings => 940.0,
+            DrawerScreen::Card(kind) => 56.0 + card_details::card_height(kind, &self.config) + 10.0,
         };
         let max_height = win32::max_drawer_height_points(self.hwnd, self.config.drawer.margin);
         let height = desired_height.min(max_height).max(160.0).min(max_height);
@@ -717,16 +785,20 @@ impl TraypopApp {
                 session.applied = Some(placement);
             }
         }
-        session.opacity = if animated && style.uses_fade() {
-            eased.clamp(0.0, 1.0)
-        } else {
-            1.0
-        };
+        let fade = animated && style.uses_fade();
+        session.opacity = if fade { eased.clamp(0.0, 1.0) } else { 1.0 };
 
-        // El acrílico nativo no puede fundirse con el overlay; se oculta durante el
-        // fundido y se muestra al completar la apertura.
-        let helper_allowed = !(animated && style.uses_fade() && progress < 0.999);
-        if self.config.window.acrylic && helper_allowed && progress > 0.0001 {
+        // Relevo suave al acrílico nativo: el helper (que no puede fundirse con el overlay)
+        // entra cuando el fundido ya está avanzado y, desde ese momento, el velo oscuro del
+        // overlay se desvanece poco a poco hasta dejar ver el acrílico (sin salto brusco).
+        const HANDOFF_START: f32 = 0.6;
+        let helper_allowed = if fade {
+            progress >= HANDOFF_START
+        } else {
+            true
+        };
+        let helper_visible = self.config.window.acrylic && helper_allowed && progress > 0.0001;
+        if helper_visible {
             if let Err(err) =
                 self.backdrop
                     .sync(self.hwnd, &placement, self.config.theme.corner_radius)
@@ -737,6 +809,13 @@ impl TraypopApp {
         } else {
             self.backdrop.hide();
         }
+        session.veil = if fade && helper_visible {
+            let t = ((progress - HANDOFF_START) / (1.0 - HANDOFF_START)).clamp(0.0, 1.0);
+            let smooth = t * t * (3.0 - 2.0 * t);
+            1.0 - smooth
+        } else {
+            0.0
+        };
 
         // Autocierre: sólo para aperturas provocadas por una zona, en el dashboard, sin
         // el pin activo y una vez terminada la animación de apertura.
@@ -830,6 +909,134 @@ impl TraypopApp {
         actions.content_height
     }
 
+    fn save_ui_settings(&mut self) {
+        if let Err(err) = config::save_ui_overrides(&self.config_path, &self.config) {
+            self.status_error = Some(format!("No se pudieron guardar los ajustes: {err}"));
+        }
+    }
+
+    /// Aplica las acciones de la ficha de una caja (doble clic en la caja).
+    fn apply_card_actions(&mut self, actions: card_details::CardActions, ctx: &egui::Context) {
+        let mut persist = false;
+        if let Some(ip) = actions.copy_ip
+            && let Err(err) = clipboard::copy_text(&ip)
+        {
+            self.status_error = Some(format!("Portapapeles: {err}"));
+        }
+        if actions.toggle_network_details {
+            self.config.cards.network_details = !self.config.cards.network_details;
+            persist = true;
+        }
+        // --- Audio ---
+        if let Some(volume) = actions.set_master {
+            self.audio.send(AudioCommand::SetVolume(volume));
+        }
+        if actions.toggle_mute {
+            self.audio.send(AudioCommand::ToggleMute);
+        }
+        for (session_id, volume) in actions.session_volume {
+            self.audio
+                .send(AudioCommand::SetSessionVolume { session_id, volume });
+        }
+        for session_id in actions.toggle_session_mute {
+            let muted = self
+                .audio_snapshot
+                .sessions
+                .iter()
+                .find(|session| session.id == session_id)
+                .map(|session| !session.muted)
+                .unwrap_or(true);
+            self.audio
+                .send(AudioCommand::SetSessionMute { session_id, muted });
+        }
+        if let Some(query) = actions.set_output {
+            self.audio.send(AudioCommand::SetDefaultDevice {
+                flow: AudioFlow::Render,
+                query,
+            });
+        }
+        if let Some(query) = actions.set_input {
+            self.audio.send(AudioCommand::SetDefaultDevice {
+                flow: AudioFlow::Capture,
+                query,
+            });
+        }
+        // --- Rendimiento ---
+        if let Some(metric) = actions.toggle_metric {
+            let current = self.config.telemetry.metrics.clone();
+            let mut next: Vec<String> = ["cpu", "ram", "gpu", "vram"]
+                .iter()
+                .filter(|key| {
+                    if **key == metric {
+                        !current.iter().any(|m| m == *key)
+                    } else {
+                        current.iter().any(|m| m == *key)
+                    }
+                })
+                .map(|key| (*key).to_owned())
+                .collect();
+            if next.is_empty() {
+                // Al menos una métrica debe quedar en la caja.
+                next.push(metric.to_owned());
+            }
+            if next != current {
+                self.config.telemetry.metrics = next;
+                persist = true;
+            }
+        }
+        if let Some(pid) = actions.kill_pid {
+            self.telemetry.send(TelemetryCommand::KillProcess(pid));
+        }
+        // --- Reloj ---
+        if let Some(fmt) = actions.set_clock_format
+            && self.config.clock.format != fmt
+        {
+            self.config.clock.format = fmt.to_owned();
+            persist = true;
+        }
+        if actions.toggle_show_date {
+            self.config.clock.show_date = !self.config.clock.show_date;
+            persist = true;
+        }
+        if actions.toggle_show_week {
+            self.config.clock.show_week = !self.config.clock.show_week;
+            persist = true;
+        }
+        if actions.cal_prev {
+            self.shift_calendar_month(-1);
+        }
+        if actions.cal_next {
+            self.shift_calendar_month(1);
+        }
+        if actions.cal_today {
+            let today = Local::now().date_naive();
+            self.calendar_year = today.year();
+            self.calendar_month = today.month();
+        }
+        // --- Multimedia ---
+        if actions.media_previous {
+            self.media.send(MediaCommand::Previous);
+        }
+        if actions.media_play_pause {
+            self.media.send(MediaCommand::PlayPause);
+        }
+        if actions.media_next {
+            self.media.send(MediaCommand::Next);
+        }
+        if actions.toggle_show_when_paused {
+            self.config.media.show_when_paused = !self.config.media.show_when_paused;
+            persist = true;
+        }
+        // --- Perfiles ---
+        if let Some(index) = actions.apply_profile {
+            self.apply_profile(index, ctx);
+        }
+        if persist {
+            self.save_ui_settings();
+            ctx.request_repaint();
+        }
+    }
+
     fn apply_settings_actions(&mut self, actions: SettingsActions, ctx: &egui::Context) {
         let mut persist = false;
         let mut hotzones_changed = false;
@@ -842,6 +1049,23 @@ impl TraypopApp {
             self.lang = language.resolve(self.system_lang);
             persist = true;
         }
+        if let Some(mode) = actions.set_tray_mode {
+            let mut changed = false;
+            if self.config.tray.mode != mode {
+                self.config.tray.mode = mode;
+                changed = true;
+            }
+            // `[window] hide_tray` (barra clásica) es la otra vía para ocultar la
+            // bandeja; al elegir "traypop + bandeja de Windows" se desactiva también.
+            if mode == TrayMode::Both && self.config.window.hide_tray {
+                self.config.window.hide_tray = false;
+                changed = true;
+            }
+            if changed {
+                self.sync_system_tray();
+                persist = true;
+            }
+        }
         if actions.toggle_autostart {
             let target = !self.autostart;
             match autostart::set_enabled(target) {
@@ -853,6 +1077,33 @@ impl TraypopApp {
                     }
                 }
                 Err(err) => self.status_error = Some(format!("Autostart: {err}")),
+            }
+            ctx.request_repaint();
+        }
+
+        if actions.reset_order {
+            if let Some(state) = self.drawer.as_mut() {
+                state.reset_order_pending = true;
+            }
+            ctx.request_repaint();
+        }
+        if actions.cancel_reset {
+            if let Some(state) = self.drawer.as_mut() {
+                state.reset_order_pending = false;
+            }
+            ctx.request_repaint();
+        }
+        if actions.confirm_reset {
+            if let Some(state) = self.drawer.as_mut() {
+                state.reset_order_pending = false;
+            }
+            let default_order: Vec<String> = ModuleKind::ALL
+                .iter()
+                .map(|module| module.key().to_owned())
+                .collect();
+            if self.config.modules.order != default_order {
+                self.config.modules.order = default_order;
+                persist = true;
             }
             ctx.request_repaint();
         }
@@ -973,7 +1224,23 @@ impl TraypopApp {
         let acrylic_active = self.config.window.acrylic && self.backdrop.is_visible();
         let panel_radius = theme.effective_corner_radius(acrylic_active);
         let panel_corner = theme.panel_radius_for(panel_radius);
-        painter.rect_filled(full, panel_corner, theme.panel_fill(acrylic_active));
+        if acrylic_active {
+            painter.rect_filled(full, panel_corner, theme.panel_fill(true));
+            if session.veil > 0.002 {
+                // Relevo suave del fundido: el fondo sólido se desvanece sobre el acrílico
+                // que ya está visible debajo, en vez de saltar de golpe al terminar.
+                let base = theme.panel_fill(false);
+                let [r, g, b, a] = base.to_srgba_unmultiplied();
+                let alpha = ((a as f32) * session.veil.clamp(0.0, 1.0)).round() as u8;
+                painter.rect_filled(
+                    full,
+                    panel_corner,
+                    Color32::from_rgba_unmultiplied(r, g, b, alpha),
+                );
+            }
+        } else {
+            painter.rect_filled(full, panel_corner, theme.panel_fill(false));
+        }
         painter.rect_stroke(
             full.shrink(0.5),
             panel_corner,
@@ -988,7 +1255,11 @@ impl TraypopApp {
                 format!(
                     "{} · {}",
                     session.zone.label(lang),
-                    tr(lang, "rueda para desplazar", "scroll wheel to scroll")
+                    tr(
+                        lang,
+                        "doble clic en una caja: opciones",
+                        "double-click a box: options"
+                    )
                 ),
                 true,
                 false,
@@ -1001,6 +1272,12 @@ impl TraypopApp {
                     "Zones, animation and boxes · saved instantly",
                 )
                 .to_owned(),
+                false,
+                true,
+            ),
+            DrawerScreen::Card(kind) => (
+                kind.label(lang),
+                card_details::subtitle(kind, lang).to_owned(),
                 false,
                 true,
             ),
@@ -1034,30 +1311,14 @@ impl TraypopApp {
             if let Some(state) = self.drawer.as_mut() {
                 state.left_since = None;
             }
-            if let Err(err) = config::save_ui_overrides(&self.config_path, &self.config) {
-                self.status_error = Some(format!("No se pudieron guardar los ajustes: {err}"));
-            }
+            self.save_ui_settings();
             ctx.request_repaint();
         }
-        if header.settings
-            && let Some(state) = self.drawer.as_mut()
-        {
-            state.screen = DrawerScreen::Settings;
-            state.scroll = 0.0;
-            state.closing = false;
-            state.left_since = None;
-            state.last_frame = Instant::now();
-            ctx.request_repaint();
+        if header.settings {
+            self.switch_drawer_screen(DrawerScreen::Settings, ctx);
         }
-        if header.back
-            && let Some(state) = self.drawer.as_mut()
-        {
-            state.screen = DrawerScreen::Dashboard;
-            state.scroll = 0.0;
-            state.closing = false;
-            state.left_since = None;
-            state.last_frame = Instant::now();
-            ctx.request_repaint();
+        if header.back {
+            self.switch_drawer_screen(DrawerScreen::Dashboard, ctx);
         }
 
         // Rueda del ratón para desplazar el contenido si no cabe.
@@ -1087,6 +1348,7 @@ impl TraypopApp {
         let mut content_ui = ui.new_child(egui::UiBuilder::new().max_rect(content_rect));
         content_ui.set_clip_rect(content_rect);
 
+        let mut open_card: Option<ModuleKind> = None;
         let content_height = match state.screen {
             DrawerScreen::Dashboard => {
                 let actions = {
@@ -1107,6 +1369,7 @@ impl TraypopApp {
                         self.profile_index,
                     )
                 };
+                open_card = actions.open_card;
                 self.apply_dashboard_actions(actions, ctx)
             }
             DrawerScreen::Settings => {
@@ -1118,9 +1381,36 @@ impl TraypopApp {
                     &self.config,
                     state.scroll,
                     self.autostart,
+                    state.reset_order_pending,
                 );
                 let height = actions.content_height;
                 self.apply_settings_actions(actions, ctx);
+                height
+            }
+            DrawerScreen::Card(kind) => {
+                let actions = {
+                    let data = card_details::CardData {
+                        audio: &self.audio_snapshot,
+                        network: &self.network_snapshot,
+                        telemetry: &self.telemetry_snapshot,
+                        media: &self.media_snapshot,
+                    };
+                    card_details::show(
+                        &mut content_ui,
+                        content_rect,
+                        &theme,
+                        self.lang,
+                        kind,
+                        &self.config,
+                        &data,
+                        state.scroll,
+                        self.calendar_year,
+                        self.calendar_month,
+                        self.profile_index,
+                    )
+                };
+                let height = actions.content_height;
+                self.apply_card_actions(actions, ctx);
                 height
             }
         };
@@ -1130,6 +1420,11 @@ impl TraypopApp {
             current.content_height = content_height;
             current.max_scroll = max_scroll;
             current.scroll = current.scroll.clamp(0.0, max_scroll);
+        }
+
+        // Doble clic en una caja: abrir su ficha ampliada.
+        if let Some(kind) = open_card {
+            self.switch_drawer_screen(DrawerScreen::Card(kind), ctx);
         }
 
         let secondary = ctx.input(|i| {
@@ -1199,6 +1494,9 @@ impl TraypopApp {
         self.game_hidden = hidden;
         if hidden {
             self.paused.store(true, Ordering::SeqCst);
+            if let Some(state) = self.drawer {
+                self.deactivate_card_details(state.screen);
+            }
             self.drawer = None;
             self.pending_open = None;
             self.backdrop.hide();
@@ -1665,6 +1963,7 @@ impl eframe::App for TraypopApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // eframe lo invoca antes de `ui` y también mientras la ventana está oculta.
         let now = Instant::now();
+        self.maintain_system_tray(ctx, now);
         self.maintain_fullscreen(ctx, now);
         if self.game_hidden {
             let _ = self.hotzones_service.latest_event();

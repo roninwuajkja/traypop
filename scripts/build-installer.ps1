@@ -48,6 +48,7 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 Copy-Item 'target\release\traypop.exe' $stage
 Copy-Item 'README.md', 'LICENSE', 'config.example.toml' $stage
+Copy-Item 'assets\icon.ico' (Join-Path $stage 'traypop.ico')
 $zip = "dist\traypop-$version-windows-x86_64-portable.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Add-Type -AssemblyName System.IO.Compression.FileSystem

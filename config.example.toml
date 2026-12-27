@@ -1,9 +1,10 @@
 # traypop — configuration
 # Reloaded live when saved (debounce ~180 ms).
-# Settings changed from the in-app Settings screen for [ui], [hotzones], [animation],
-# [drawer] and [modules] are stored in a sidecar next to this file: config.ui.toml
-# (same path with the .ui.toml extension). That sidecar takes priority while it exists;
-# delete it if you want to control those sections only from this file.
+# Settings changed from the in-app Settings screen for [ui], [tray], [window] hide_tray,
+# [cards], [clock], [hotzones], [animation], [drawer], [media], [telemetry] and [modules]
+# are stored in a sidecar next to this file: config.ui.toml (same path with the .ui.toml
+# extension). That sidecar takes priority while it exists; delete it if you want to
+# control those sections only from this file.
 # Colors: "#RRGGBB" or "#RRGGBBAA" (RRGGBBAA).
 
 [window]
@@ -18,8 +19,9 @@ height = 64.0
 # Native Windows 11 acrylic backdrop (DWM system backdrop). When false, real per-pixel
 # RGBA transparency (panel_opacity) is used without blur.
 acrylic = true
-# Hides TrayNotifyWnd (native clock/tray icons) while the app is running.
-# Always restored on exit (normal close, panic or Ctrl+C).
+# Hides the Windows system tray while traypop runs (network, volume, clock/date and
+# tray icons; the rest of the taskbar stays usable). Always restored on exit
+# (normal close, panic or Ctrl+C). For drawer mode use [tray] mode below.
 hide_tray = false
 # Avoids stealing focus on click or wheel (WS_EX_NOACTIVATE).
 no_activate = true
@@ -55,6 +57,13 @@ module_gap = 4.0
 # Interface language: "auto" follows the Windows display language (Spanish if the
 # primary language is Spanish, English otherwise), "es" = Español, "en" = English.
 language = "auto"
+
+[tray]
+# While traypop runs: "both" = traypop + Windows system tray (default);
+# "traypop_only" = only traypop: the Windows system tray (network, volume, clock/date,
+# tray icons and overflow chevron) disappears until traypop exits. The rest of the
+# taskbar (Start, search, running apps) stays. Editable in Settings > System tray.
+mode = "both"
 
 [modules]
 # Order of the boxes in the drawer / modules in the classic bar (left to right).
@@ -93,6 +102,13 @@ top_processes = 5
 [media]
 # Windows Media Session / SMTC poll interval (ms). Range: 250–5000.
 poll_ms = 1000
+# Keep the Media box visible while playback is paused (false = only while playing).
+show_when_paused = true
+
+[cards]
+# Per-box options (also editable by double-clicking a box in the drawer).
+# Show the IP + gateway line in the Network box (turn off to hide it on streams).
+network_details = true
 
 [behavior]
 # Hides the widget and pauses the workers while a fullscreen app is in the foreground.

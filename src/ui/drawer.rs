@@ -216,12 +216,17 @@ pub fn shell(
 }
 
 /// Módulos visibles como boxs (mismo orden que `modules.order`).
-pub fn dashboard_modules(cfg: &Config, media_available: bool) -> Vec<ModuleKind> {
+/// Multimedia se oculta sin sesión (o en pausa si `media.show_when_paused = false`);
+/// Perfiles se muestra siempre, con un aviso si aún no hay `[[profiles]]`.
+pub fn dashboard_modules(
+    cfg: &Config,
+    media_available: bool,
+    media_playing: bool,
+) -> Vec<ModuleKind> {
     cfg.effective_modules()
         .into_iter()
         .filter(|module| match module {
-            ModuleKind::Media => media_available,
-            ModuleKind::Profiles => !cfg.profiles.is_empty(),
+            ModuleKind::Media => media_available && (cfg.media.show_when_paused || media_playing),
             _ => true,
         })
         .collect()
@@ -258,6 +263,8 @@ pub struct DashboardActions {
     pub media_play_pause: bool,
     pub media_next: bool,
     pub apply_profile: Option<usize>,
+    /// Doble clic en una caja: abrir su ficha de detalle y ajustes.
+    pub open_card: Option<ModuleKind>,
     pub content_height: f32,
 }
 
@@ -273,7 +280,7 @@ pub fn show_dashboard(
     active_profile: Option<usize>,
 ) -> DashboardActions {
     let mut actions = DashboardActions::default();
-    let modules = dashboard_modules(cfg, data.media.available);
+    let modules = dashboard_modules(cfg, data.media.available, data.media.playing);
     let total_h = dashboard_content_height(&modules, cfg);
     actions.content_height = total_h;
     let painter = ui.painter().clone();
@@ -299,10 +306,27 @@ pub fn show_dashboard(
         let h = box_height(*module, cfg);
         let rect = Rect::from_min_size(pos2(content_rect.left(), y), vec2(content_rect.width(), h));
         if rect.bottom() >= content_rect.top() - 1.0 && rect.top() <= content_rect.bottom() + 1.0 {
+            // Doble clic en cualquier punto libre de la caja (los botones y deslizadores
+            // internos se registran después y tienen prioridad sobre su zona).
+            let card = ui.interact(
+                rect,
+                Id::unique(("drawer-card", module.key())),
+                Sense::click(),
+            );
+            if card.double_clicked() {
+                actions.open_card = Some(*module);
+            }
             match module {
-                ModuleKind::Network => {
-                    box_network(ui, &painter, rect, theme, lang, data.network, &mut actions)
-                }
+                ModuleKind::Network => box_network(
+                    ui,
+                    &painter,
+                    rect,
+                    theme,
+                    lang,
+                    cfg.cards.network_details,
+                    data.network,
+                    &mut actions,
+                ),
                 ModuleKind::Telemetry => {
                     box_telemetry(&painter, rect, theme, lang, &cfg.telemetry, data.telemetry)
                 }
@@ -396,12 +420,14 @@ fn draw_box(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn box_network(
     ui: &mut Ui,
     painter: &eframe::egui::Painter,
     rect: Rect,
     theme: &Theme,
     lang: Lang,
+    show_details: bool,
     snapshot: &NetworkSnapshot,
     actions: &mut DashboardActions,
 ) {
@@ -444,31 +470,41 @@ fn box_network(
     );
     if let Some(adapter) = primary {
         let small = body_font((theme.label_size + 1.5).max(9.5));
+        let name_w = if show_details {
+            inner.width() * 0.62
+        } else {
+            inner.width() - 76.0
+        };
         painter.text(
             pos2(inner.left(), inner.top() + 32.0),
             Align2::LEFT_CENTER,
-            truncate_text(painter, &adapter.name, small.clone(), inner.width() * 0.62),
+            truncate_text(painter, &adapter.name, small.clone(), name_w),
             small.clone(),
             Theme::fade(theme.muted, 0.92),
         );
-        let ip_text = adapter.ipv4.as_deref().unwrap_or("—");
-        let gw_text = adapter.gateway.as_deref().unwrap_or("—");
-        let details = format!(
-            "IP {ip_text}   ·   {} {gw_text}",
-            tr(lang, "Puerta", "Gateway")
-        );
-        painter.text(
-            pos2(inner.left(), inner.top() + 51.0),
-            Align2::LEFT_CENTER,
-            truncate_text(painter, &details, small.clone(), inner.width() - 74.0),
-            small,
-            theme.text,
-        );
-        if let Some(ip) = adapter.ipv4.as_deref() {
-            let copy_rect = Rect::from_min_size(
-                pos2(inner.right() - 64.0, inner.top() + 39.0),
-                vec2(64.0, 24.0),
+        if show_details {
+            let ip_text = adapter.ipv4.as_deref().unwrap_or("—");
+            let gw_text = adapter.gateway.as_deref().unwrap_or("—");
+            let details = format!(
+                "IP {ip_text}   ·   {} {gw_text}",
+                tr(lang, "Puerta", "Gateway")
             );
+            painter.text(
+                pos2(inner.left(), inner.top() + 51.0),
+                Align2::LEFT_CENTER,
+                truncate_text(painter, &details, small.clone(), inner.width() - 74.0),
+                small,
+                theme.text,
+            );
+        }
+        if let Some(ip) = adapter.ipv4.as_deref() {
+            let copy_y = if show_details {
+                inner.top() + 39.0
+            } else {
+                inner.top() + 24.0
+            };
+            let copy_rect =
+                Rect::from_min_size(pos2(inner.right() - 64.0, copy_y), vec2(64.0, 24.0));
             let clicked = widgets::button(
                 ui,
                 ("drawer-copy-ip", adapter.if_index),
@@ -684,21 +720,28 @@ fn box_clock(
 ) {
     let inner = draw_box(painter, rect, theme, tr(lang, "RELOJ", "CLOCK"), None);
     let time = now.format(&cfg.clock.format).to_string();
+    let time_y = if cfg.clock.show_date { 20.0 } else { 30.0 };
     painter.text(
-        pos2(inner.left(), inner.top() + 20.0),
+        pos2(inner.left(), inner.top() + time_y),
         Align2::LEFT_CENTER,
         time,
         display_font((theme.clock_size * 1.12).clamp(22.0, 34.0)),
         theme.text,
     );
+    let small = body_font((theme.label_size + 1.5).max(9.5));
+    if cfg.clock.show_week {
+        painter.text(
+            pos2(inner.left(), inner.top() + 48.0),
+            Align2::LEFT_CENTER,
+            format!("{} {}", tr(lang, "Semana", "Week"), now.iso_week().week()),
+            small.clone(),
+            Theme::fade(theme.muted, 0.9),
+        );
+    }
+    if !cfg.clock.show_date {
+        return;
+    }
     let date = now.format(&cfg.clock.date_format).to_string();
-    painter.text(
-        pos2(inner.left(), inner.top() + 48.0),
-        Align2::LEFT_CENTER,
-        format!("{} {}", tr(lang, "Semana", "Week"), now.iso_week().week()),
-        body_font((theme.label_size + 1.5).max(9.5)),
-        Theme::fade(theme.muted, 0.9),
-    );
     let day_index = now.weekday().num_days_from_monday() as usize;
     let month_index = now.month0() as usize;
     let weekday = match lang {
@@ -721,7 +764,6 @@ fn box_clock(
         ),
         Lang::En => format!("{} {}, {}", MONTHS_EN[month_index], now.day(), now.year()),
     };
-    let small = body_font((theme.label_size + 1.5).max(9.5));
     painter.text(
         pos2(inner.right(), inner.top() + 34.0),
         Align2::RIGHT_CENTER,
@@ -919,6 +961,22 @@ fn box_profiles(
     actions: &mut DashboardActions,
 ) {
     let inner = draw_box(painter, rect, theme, tr(lang, "PERFILES", "PROFILES"), None);
+    if profiles.is_empty() {
+        let small = body_font((theme.label_size + 1.5).max(9.5));
+        let hint = tr(
+            lang,
+            "Añade [[profiles]] en config.toml · doble clic para más info",
+            "Add [[profiles]] in config.toml · double-click for info",
+        );
+        painter.text(
+            pos2(inner.left(), inner.top() + 12.0),
+            Align2::LEFT_CENTER,
+            truncate_text(painter, hint, small.clone(), inner.width()),
+            small,
+            Theme::fade(theme.muted, 0.9),
+        );
+        return;
+    }
     let max_rows = ((inner.height() + 5.0) / 30.0).floor().max(0.0) as usize;
     let mut y = inner.top();
     for (index, profile) in profiles.iter().enumerate().take(max_rows.min(3)) {

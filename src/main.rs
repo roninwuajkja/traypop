@@ -75,6 +75,7 @@ fn run(config_arg: Option<PathBuf>) -> ExitCode {
         eprintln!("{APP_NAME}: configuración: {err}");
     }
 
+    tray::clear_stale_cut();
     tray::install_panic_hook();
     tray::install_console_handler();
 
@@ -164,7 +165,8 @@ fn parse_cli() -> Result<Cli, String> {
 fn print_help() {
     println!(
         "{APP_NAME} {} — slide-out panel for the edges of Windows 11: network, performance,\n\
-         audio, clock, media and profiles; optional classic bar mode (hotzones.enabled = false)\n\n\
+         audio, clock, media and profiles; optional classic bar mode (hotzones.enabled = false)\n\
+         and Only traypop mode (hides the Windows system tray while traypop runs)\n\n\
          USAGE:\n    traypop [OPTIONS]\n\n\
          OPTIONS:\n    -c, --config <path>   TOML config file (default %APPDATA%\\traypop\\config.toml)\n    \
          -h, --help            Show this help and exit\n    \
@@ -173,6 +175,9 @@ fn print_help() {
          Hot zones                 Move the mouse to the top, left or right screen edge; the\n    \
                                    panel opens next to that edge and closes when you leave\n    \
          Pin button in the header  Keep the panel open even when the mouse leaves\n    \
+         Double-click a box        Open its detail screen (rates, metrics, audio, clock, media)\n    \
+         Sliders button in header  Settings: language, Start with Windows, system tray mode,\n    \
+                                   hot zones, animation, box order\n    \
          Mouse wheel over volume   Volume ±2% per notch\n    \
          Middle click on volume    Toggle mute\n    \
          Right click               Menu: reload config, configure panel, open config.toml, quit\n    \

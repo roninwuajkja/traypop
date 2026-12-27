@@ -18,6 +18,10 @@ pub struct Config {
     pub theme: ThemeConfig,
     /// Idioma de la interfaz y otras preferencias de la app.
     pub ui: UiConfig,
+    /// Convivencia con la bandeja del sistema de Windows.
+    pub tray: TrayConfig,
+    /// Opciones de las cajas del panel (se editan con doble clic en cada caja).
+    pub cards: CardsConfig,
     pub modules: ModulesConfig,
     pub clock: ClockConfig,
     pub volume: VolumeConfig,
@@ -497,17 +501,37 @@ impl TelemetryConfig {
 #[serde(default)]
 pub struct MediaConfig {
     pub poll_ms: u64,
+    /// Si es true, la caja Multimedia sigue visible en pausa; si no, solo mientras suena.
+    pub show_when_paused: bool,
 }
 
 impl Default for MediaConfig {
     fn default() -> Self {
-        Self { poll_ms: 1000 }
+        Self {
+            poll_ms: 1000,
+            show_when_paused: true,
+        }
     }
 }
 
 impl MediaConfig {
     pub fn poll_interval(&self) -> Duration {
         Duration::from_millis(self.poll_ms)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct CardsConfig {
+    /// Mostrar la línea con IP y puerta de enlace en la caja de Red.
+    pub network_details: bool,
+}
+
+impl Default for CardsConfig {
+    fn default() -> Self {
+        Self {
+            network_details: true,
+        }
     }
 }
 
@@ -758,6 +782,45 @@ pub struct UiConfig {
     pub language: UiLanguage,
 }
 
+/// Convivencia con la bandeja del sistema de Windows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrayMode {
+    /// traypop + bandeja del sistema de Windows (por defecto).
+    #[default]
+    Both,
+    /// Solo traypop: la bandeja de Windows desaparece mientras la app está abierta.
+    TraypopOnly,
+}
+
+impl TrayMode {
+    pub const ALL: [TrayMode; 2] = [Self::Both, Self::TraypopOnly];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Both => "both",
+            Self::TraypopOnly => "traypop_only",
+        }
+    }
+
+    pub const fn label(self, lang: Lang) -> &'static str {
+        match self {
+            Self::Both => tr(
+                lang,
+                "traypop + bandeja de Windows",
+                "traypop + Windows tray",
+            ),
+            Self::TraypopOnly => tr(lang, "Solo traypop", "Only traypop"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct TrayConfig {
+    pub mode: TrayMode,
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct ProfileConfig {
@@ -838,10 +901,24 @@ pub fn ui_overrides_path(config_path: &Path) -> PathBuf {
 #[serde(default)]
 struct UiOverrides {
     ui: Option<UiConfig>,
+    tray: Option<TrayConfig>,
+    window: Option<WindowOverride>,
+    cards: Option<CardsConfig>,
+    clock: Option<ClockConfig>,
     hotzones: Option<HotZonesConfig>,
     animation: Option<AnimationConfig>,
     drawer: Option<DrawerConfig>,
+    media: Option<MediaConfig>,
+    telemetry: Option<TelemetryConfig>,
     modules: Option<ModulesConfig>,
+}
+
+/// Subconjunto de `[window]` que la UI puede guardar en el sidecar (sin tocar
+/// anclaje, tamaño ni márgenes del TOML principal).
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct WindowOverride {
+    hide_tray: Option<bool>,
 }
 
 /// Aplica el sidecar de UI sobre `config` (si no existe, no hace nada).
@@ -858,6 +935,20 @@ pub fn apply_ui_overrides(config: &mut Config, config_path: &Path) -> Result<(),
     if let Some(ui) = overrides.ui {
         merged.ui = ui;
     }
+    if let Some(tray) = overrides.tray {
+        merged.tray = tray;
+    }
+    if let Some(window) = overrides.window
+        && let Some(hide_tray) = window.hide_tray
+    {
+        merged.window.hide_tray = hide_tray;
+    }
+    if let Some(cards) = overrides.cards {
+        merged.cards = cards;
+    }
+    if let Some(clock) = overrides.clock {
+        merged.clock = clock;
+    }
     if let Some(hotzones) = overrides.hotzones {
         merged.hotzones = hotzones;
     }
@@ -866,6 +957,12 @@ pub fn apply_ui_overrides(config: &mut Config, config_path: &Path) -> Result<(),
     }
     if let Some(drawer) = overrides.drawer {
         merged.drawer = drawer;
+    }
+    if let Some(media) = overrides.media {
+        merged.media = media;
+    }
+    if let Some(telemetry) = overrides.telemetry {
+        merged.telemetry = telemetry;
     }
     if let Some(modules) = overrides.modules {
         merged.modules = modules;
@@ -916,6 +1013,51 @@ pub fn save_ui_overrides(config_path: &Path, config: &Config) -> Result<(), Stri
 
     out.push_str("\n[ui]\n");
     let _ = writeln!(&mut out, "language = \"{}\"", config.ui.language.key());
+
+    out.push_str("\n[tray]\n");
+    let _ = writeln!(&mut out, "mode = \"{}\"", config.tray.mode.key());
+
+    out.push_str("\n[window]\n");
+    let _ = writeln!(&mut out, "hide_tray = {}", config.window.hide_tray);
+
+    out.push_str("\n[cards]\n");
+    let _ = writeln!(
+        &mut out,
+        "network_details = {}",
+        config.cards.network_details
+    );
+
+    let c = &config.clock;
+    out.push_str("\n[clock]\n");
+    let _ = writeln!(
+        &mut out,
+        "format = \"{}\"",
+        c.format.replace('\\', "\\\\").replace('"', "\\\"")
+    );
+    let _ = writeln!(
+        &mut out,
+        "date_format = \"{}\"",
+        c.date_format.replace('\\', "\\\\").replace('"', "\\\"")
+    );
+    let _ = writeln!(&mut out, "show_date = {}", c.show_date);
+    let _ = writeln!(&mut out, "show_week = {}", c.show_week);
+
+    let m = &config.media;
+    out.push_str("\n[media]\n");
+    let _ = writeln!(&mut out, "poll_ms = {}", m.poll_ms);
+    let _ = writeln!(&mut out, "show_when_paused = {}", m.show_when_paused);
+
+    let t = &config.telemetry;
+    out.push_str("\n[telemetry]\n");
+    let metrics: Vec<String> = t
+        .metrics
+        .iter()
+        .map(|metric| format!("\"{}\"", metric.replace('\\', "\\\\").replace('"', "\\\"")))
+        .collect();
+    let _ = writeln!(&mut out, "metrics = [{}]", metrics.join(", "));
+    let _ = writeln!(&mut out, "poll_ms = {}", t.poll_ms);
+    let _ = writeln!(&mut out, "process_poll_ms = {}", t.process_poll_ms);
+    let _ = writeln!(&mut out, "top_processes = {}", t.top_processes);
 
     let order: Vec<String> = config
         .modules
@@ -1125,7 +1267,15 @@ refresh_hz = 60
     fn ui_language_resolution_and_defaults() {
         let cfg = Config::from_toml(DEFAULT_CONFIG_TOML).unwrap();
         assert_eq!(cfg.ui.language, UiLanguage::Auto);
+        assert_eq!(cfg.tray.mode, TrayMode::Both);
         assert!(!cfg.drawer.pinned);
+        assert!(cfg.cards.network_details);
+        assert!(cfg.media.show_when_paused);
+        assert_eq!(TrayMode::Both.key(), "both");
+        assert_eq!(TrayMode::TraypopOnly.key(), "traypop_only");
+        let only = Config::from_toml("[tray]\nmode = \"traypop_only\"\n").unwrap();
+        assert_eq!(only.tray.mode, TrayMode::TraypopOnly);
+        assert!(Config::from_toml("[tray]\nmode = \"windows\"\n").is_err());
         assert_eq!(UiLanguage::Auto.resolve(Lang::Es), Lang::Es);
         assert_eq!(UiLanguage::Auto.resolve(Lang::En), Lang::En);
         assert_eq!(UiLanguage::En.resolve(Lang::Es), Lang::En);
@@ -1165,6 +1315,13 @@ refresh_hz = 60
         base.animation.easing = Easing::EaseOutBack;
         base.drawer.pinned = true;
         base.ui.language = UiLanguage::En;
+        base.tray.mode = TrayMode::TraypopOnly;
+        base.window.hide_tray = true;
+        base.cards.network_details = false;
+        base.clock.format = "%H:%M:%S".to_owned();
+        base.clock.show_week = true;
+        base.media.show_when_paused = false;
+        base.telemetry.metrics = vec!["cpu".to_owned(), "vram".to_owned()];
         base.modules.order = vec!["clock".to_owned(), "audio".to_owned()];
         save_ui_overrides(&main, &base).unwrap();
         assert_eq!(ui_overrides_path(&main), dir.join("config.ui.toml"));
@@ -1173,6 +1330,11 @@ refresh_hz = 60
         let sidecar = std::fs::read_to_string(ui_overrides_path(&main)).unwrap();
         assert!(sidecar.contains("pinned = true"));
         assert!(sidecar.contains("language = \"en\""));
+        assert!(sidecar.contains("mode = \"traypop_only\""));
+        assert!(sidecar.contains("hide_tray = true"));
+        assert!(sidecar.contains("network_details = false"));
+        assert!(sidecar.contains("show_when_paused = false"));
+        assert!(sidecar.contains("format = \"%H:%M:%S\""));
 
         let loaded = load_existing(&main).unwrap();
         assert!(!loaded.hotzones.enabled);
@@ -1186,6 +1348,13 @@ refresh_hz = 60
         assert_eq!(loaded.animation.easing, Easing::EaseOutBack);
         assert!(loaded.drawer.pinned);
         assert_eq!(loaded.ui.language, UiLanguage::En);
+        assert_eq!(loaded.tray.mode, TrayMode::TraypopOnly);
+        assert!(loaded.window.hide_tray);
+        assert!(!loaded.cards.network_details);
+        assert_eq!(loaded.clock.format, "%H:%M:%S");
+        assert!(loaded.clock.show_week);
+        assert!(!loaded.media.show_when_paused);
+        assert_eq!(loaded.telemetry.metrics, ["cpu", "vram"]);
         assert_eq!(
             loaded.effective_modules(),
             vec![ModuleKind::Clock, ModuleKind::Audio]
@@ -1221,6 +1390,22 @@ refresh_hz = 60
         );
         assert!(initial.config.hotzones.enabled);
         assert_eq!(initial.config.hotzones.zones.len(), 6);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sidecar_with_only_tray_keeps_language_from_main() {
+        let dir = temp_case_dir("sidecar-tray");
+        let main = dir.join("config.toml");
+        std::fs::write(&main, "[ui]\nlanguage = \"en\"\n[tray]\nmode = \"both\"\n").unwrap();
+        std::fs::write(
+            ui_overrides_path(&main),
+            "# instalador\n[tray]\nmode = \"traypop_only\"\n",
+        )
+        .unwrap();
+        let loaded = load_existing(&main).unwrap();
+        assert_eq!(loaded.ui.language, UiLanguage::En);
+        assert_eq!(loaded.tray.mode, TrayMode::TraypopOnly);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

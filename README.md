@@ -1,19 +1,24 @@
 # traypop
 
+<img src="assets/icon.png" width="86" align="right" alt="traypop icon">
+
 [![Release](https://img.shields.io/github/v/release/roninwuajkja/traypop?color=4CC2FF)](https://github.com/roninwuajkja/traypop/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rustyard](https://img.shields.io/badge/Rustyard-in%20review-4CC2FF)](https://github.com/rustyardorg/rustyard/pull/662)
 
-**A slide-out panel for the edges of Windows 11**, written in Rust (edition 2024, `eframe`/egui + Win32; no Electron, WebView2 or Tauri): move the mouse to the top, left or right edge of the screen and a panel opens next to that zone with **network, performance, audio, clock, media and profiles**; move the mouse away and it closes by itself. It has built-in settings (hot zones, animation, boxes, language, start with Windows) and a **classic bar mode** with per-app audio mixer, calendar, process list and audio + display profiles. Everything lives in a single borderless window, with live-reloaded TOML configuration.
+**A slide-out panel for the edges of Windows 11**, written in Rust (edition 2024, `eframe`/egui + Win32; no Electron, WebView2 or Tauri): move the mouse to the top, left or right edge of the screen and a panel opens next to that zone with **network, performance, audio, clock, media and profiles**; move the mouse away and it closes by itself. It has built-in settings (hot zones, animation, boxes, language, start with Windows, system-tray mode), **double-click detail screens** for every box, an optional **Only traypop** mode that hides the Windows system tray while traypop runs, and a **classic bar mode** with per-app audio mixer, calendar, process list and audio + display profiles. Everything lives in a single borderless window, with live-reloaded TOML configuration.
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" alt="traypop main panel" width="320">
+  <img src="docs/screenshots/dashboard.png" alt="traypop main panel" width="280">
   &nbsp;
-  <img src="docs/screenshots/settings.png" alt="traypop settings screen" width="320">
+  <img src="docs/screenshots/settings.png" alt="traypop settings screen" width="280">
+  &nbsp;
+  <img src="docs/screenshots/card-telemetry.png" alt="Performance box detail screen" width="280">
 </p>
+<p align="center"><sub>Main panel, Settings and a box detail screen (double-click any box: third image shows the Performance box with metric toggles, big cards and busiest processes).</sub></p>
 <p align="center"><sub>Captured with the default dark theme, opaque panel for documentation (with <code>acrylic = true</code> the background is translucent and shows Windows' acrylic). Interface available in English and Spanish; it follows the Windows display language by default.</sub></p>
 
-> **Status:** the original brief's features (sections 1–3) plus **hot zones, animated drawer, in-app settings, pin, English/Spanish UI and start with Windows** are implemented and tested on Windows 11 Pro (build 26200), except for the caveats listed in [Honest limitations and notes](#honest-limitations-and-notes) (e.g. GPU temperature is not read; GPU usage and VRAM are shown).
+> **Status:** the original brief's features (sections 1–3) plus **hot zones, animated drawer, in-app settings, pin, English/Spanish UI, start with Windows, per-box detail screens and the Only traypop system-tray mode** are implemented and tested on Windows 11 Pro (build 26200), except for the caveats listed in [Honest limitations and notes](#honest-limitations-and-notes) (e.g. GPU temperature is not read; GPU usage and VRAM are shown).
 
 ---
 
@@ -21,10 +26,12 @@
 
 **Installer (recommended):** download `traypop-<version>-windows-x86_64-setup.exe` from [Releases](https://github.com/roninwuajkja/traypop/releases/latest) and run it.
 
-- Installs **per user** into `%LOCALAPPDATA%\Programs\traypop` (no administrator prompt), creates a Start Menu shortcut and an entry in *Apps & Features*; the installer is available in English and Spanish (picked from your Windows display language) and can add an optional desktop shortcut.
-- **Silent install:** `traypop-0.2.0-windows-x86_64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
-- **Portable ZIP:** `traypop-0.2.0-windows-x86_64-portable.zip` contains `traypop.exe`, `README.md`, `LICENSE` and `config.example.toml`; unzip it and run `traypop.exe` — nothing is installed. **Rustyard installs this ZIP.**
+- Installs **per user** into `%LOCALAPPDATA%\Programs\traypop` (no administrator prompt), creates a Start Menu shortcut and an entry in *Apps & Features*; the wizard is available in English and Spanish (picked from your Windows display language), is branded with the traypop icon and can add an optional desktop shortcut.
+- **Installer guide — where should traypop appear?** A wizard page lets you pick any of the six screen edges, the classic always-visible bar, and whether the Windows system tray stays (*traypop + Windows tray*, the default) or disappears while traypop runs (*Only traypop*). The choices are saved to `%APPDATA%\traypop\config.ui.toml` (only when they differ from the default all-zones + Windows-tray setup), so traypop is already configured even if you do not open it after installing. Existing settings are never overwritten by upgrades and the page is skipped when a sidecar already exists; you can change everything later in Settings.
+- **Silent install:** `traypop-0.3.0-windows-x86_64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART` (keeps the defaults; no guide page).
+- **Portable ZIP:** `traypop-0.3.0-windows-x86_64-portable.zip` contains `traypop.exe`, `traypop.ico`, `README.md`, `LICENSE` and `config.example.toml`; unzip it and run `traypop.exe` — nothing is installed. **Rustyard installs this ZIP.**
 - **Start with Windows** is a toggle in the app's **Settings → Application** (per-user `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` entry, works for the installer and the portable ZIP; removed on uninstall).
+- **System tray mode** in **Settings → System tray**: *traypop + Windows tray* (default) keeps both; *Only traypop* hides the Windows system tray (network, volume, clock/date and tray icons) while the rest of the taskbar stays, and restores it when traypop exits or you switch back.
 - **Uninstall:** *Settings → Apps → Installed apps → traypop* (or `unins000.exe` in the install folder). Removes the program, shortcuts, the autostart entry and `%APPDATA%\traypop`.
 - Every release ships the installer, the portable ZIP and a `.sha256` next to each file. Files are built and published by GitHub Actions and attested with `actions/attest-build-provenance` (`gh attestation verify <file> --repo roninwuajkja/traypop`).
 - The executable is **not code-signed**, so SmartScreen may warn on first run (*More info → Run anyway*).
@@ -45,30 +52,45 @@ Prefer building from source? See [Build and run from source](#build-and-run-from
   - the bottom edge (taskbar) has no zones.
 - **Lightweight polling:** a dedicated thread calls `GetCursorPos` every 25 ms and only fires on the outside → inside transition of a zone. No windows are created, no hooks are installed, clicks are never intercepted. `open_delay_ms` (80 ms by default) prevents accidental openings from quick brushes.
 - **Single drawer** inside the same eframe `HWND`, no extra windows: it anchors to the corner of the active zone (top-left, top-right, left zones → left edge, right zones → right edge) and sizes itself to its content.
-- **Open/close animation** (toggle, `duration_ms`, style `slide` / `fade` / `slide_fade`, easing `linear` / `ease_out_cubic` / `ease_in_out_cubic` / `ease_out_back`). Frames are driven by the display's vsync while the animation runs (continuous repaint, no fixed 16 ms timer), the window rect is only sent to Win32 when it actually changes, and the acrylic helper follows the panel. The slide enters from the matching screen edge; the fade uses egui's global opacity.
+- **Open/close animation** (toggle, `duration_ms`, style `slide` / `fade` / `slide_fade`, easing `linear` / `ease_out_cubic` / `ease_in_out_cubic` / `ease_out_back`). Frames are driven by the display's vsync while the animation runs (continuous repaint, no fixed 16 ms timer), the window rect is only sent to Win32 when it actually changes, and the acrylic helper follows the panel. The slide enters from the matching screen edge; the fade uses egui's global opacity. **Smooth handoff to acrylic:** with fade styles the native acrylic appears part-way through the animation (from 60 % progress) and the dark overlay fill then crossfades out smoothly over it, so there is no abrupt jump from the solid panel to the translucent acrylic look at the end of the opening (or the start of the closing).
 - **Pin button** in the drawer header: keeps the panel open even when the mouse leaves. The pin state is saved in the `config.ui.toml` sidecar (`[drawer] pinned = true`), so it survives restarts. Click it again (or close with ×) to unpin/close.
 - **Auto-close:** if the panel was opened by a zone, is on the main view, is not pinned and the mouse is outside the real window rect and all zones, it closes with animation after `close_delay_ms` (300 ms). Moving the mouse back during the automatic close cancels it; × always closes. The **Settings screen never auto-closes**. Once the mouse leaves, egui wakes on the pointer-leave event and a single repaint is scheduled for the end of `close_delay_ms` (a 200 ms fallback covers any missed event).
 - **Info boxes** (same order and visibility as `[modules] order`):
 
   | Box | Content | Base height |
   |---|---|---|
-  | Network | ↓/↑ speed, primary adapter, IP and gateway, **Copy IP** button | 104 |
-  | Performance | CPU / RAM / GPU (or VRAM) with bars, per `telemetry.metrics` | 126 |
+  | Network | ↓/↑ speed, primary adapter, IP and gateway (hideable), **Copy IP** button | 104 |
+  | Performance | CPU / RAM / GPU / VRAM with bars, per `telemetry.metrics` (editable from its detail screen) | 126 |
   | Audio | Speaker (click = mute), percentage, master slider, default output | 108 |
-  | Clock & date | Time, seconds if the format asks for them, ISO week, long day and date | 126 |
-  | Media | Title, artist, album, previous / play-pause / next; hidden without an SMTC session | 112 |
-  | Profiles | Up to 3 profiles as chips (apply on click); hidden without `[[profiles]]` | 74 + 30·rows |
+  | Clock & date | Time, seconds if the format asks for them, ISO week, long day and date (each toggleable from its detail screen) | 126 |
+  | Media | Title, artist, album, previous / play-pause / next; hidden without an SMTC session (or while paused if `media.show_when_paused = false`) | 112 |
+  | Profiles | Up to 3 profiles as chips (apply on click); **always visible** when in the order: shows a hint with `[[profiles]]` example when none are configured | 74 + 30·rows |
   | *Empty* | “No active boxes. Open Settings to add some.” | 60 |
 
+- **Double-click a box** to open its own detail screen (see below). The header subtitle reminds you: *“double-click a box: options”*.
 - The drawer height follows its content up to the primary work area minus margins; when it does not fit, the **mouse wheel** scrolls the content and a thin scrollbar is drawn.
 - **In-app Settings** (sliders button in the drawer header, or right-click → *Configure panel…*):
   - **Application:** *Start with Windows* toggle and interface **language** (`Auto (Windows)`, `Español`, `English`). `Auto` follows the Windows display language (Spanish if the primary language is Spanish, English otherwise). The change applies instantly;
+  - **System tray:** choose **traypop + Windows tray** (default) or **Only traypop**. In *Only traypop* the Windows system tray (network, volume, clock/date, tray icons and the overflow chevron — what the tray shows) disappears while the taskbar's Start button, search box and app buttons stay; it is clipped away immediately and restored when you pick the other option or when traypop exits. Saved as `[tray] mode = "traypop_only"` in the sidecar (this also clears a legacy `[window] hide_tray = true`);
   - **Hot zones:** master toggle “Open when hovering the zones”, each of the 6 zones, thickness (1–40 px);
   - **Animation:** enabled, duration (0–600 ms in the UI slider; the TOML accepts up to 2000), style and easing;
-  - **Info boxes:** move up (↑), move down (↓), remove (×) and add missing ones. The UI prevents removing the last box or the last zone while hot zones are enabled;
+  - **Info boxes:** move up (↑), move down (↓), remove (×) and add missing ones. The UI prevents removing the last box or the last zone while hot zones are enabled. **Reset order** stages the default order (Network, Performance, Audio, Clock & date, Media, Profiles) as a preview tagged “default” and waits for **Confirm** (or **Cancel**) before applying and saving it;
   - everything is applied and saved **instantly** to `config.ui.toml` (see [Configuration](#configuration)); *Back* returns to the main view.
 - **Persistence without touching the main TOML:** UI settings are stored in a sidecar `config.ui.toml` next to the configuration file and applied on top at startup and on every live reload.
 - **Classic bar mode** (`hotzones.enabled = false`): the app starts with the always-visible bar at the bottom-right and its classic panels (mixer, network, calendar, performance, media); *Configure panel…* opens the same drawer on the Settings screen and closing it returns to the bar.
+
+### Per-box detail screens (double-click a box)
+
+Double-clicking anywhere on a box (outside its own buttons/sliders) opens a detail screen for that box inside the same drawer, with *Back* to return to the main view. Every detail screen shows live data, has its own options and saves them to the sidecar immediately:
+
+| Box | Detail screen |
+|---|---|
+| **Network** | *This connection*: big ↓/↑ rates, kind badge, adapter card with description, link speed, IP + gateway and **Copy IP**. *Other active adapters*: up to 2 more adapters with IP, live rates and a Copy button. Toggle **Show IP and gateway in the box** (`[cards] network_details`) to hide them on streams. |
+| **Performance** | **Box metrics** chips to add/remove CPU, RAM, GPU and VRAM from the box (at least one stays; saved in `telemetry.metrics`, always kept in canonical order). 2×2 big cards with values, subtitles and bars, and the **busiest processes** (top 5) with PID, CPU %, RAM and an end-process button. |
+| **Audio** | Master volume box (mute, percentage, slider), **Output** and **Input** device chips (click to change the default endpoint), and the full **per-app mixer** (volume sliders + per-app mute). Devices and sessions are refreshed only while this screen is open. |
+| **Clock & date** | Format chips (`24 h`, `24 h + s`, `12 h`, `12 h + s`), **Show date** and **Show ISO week** toggles that also drive the dashboard box, and a **monthly calendar** with ‹ › navigation and *Today*. |
+| **Media** | Large now-playing card (source app, title, artist, album) with big previous / play-pause / next controls, and the **Show the box while paused** toggle (`[media] show_when_paused`). Without a session it explains that any app playing media will show up here. |
+| **Profiles** | All configured profiles (up to 6) with their output/refresh/volume summary and an **Apply** button (the active one is marked *Active*); with no profiles it shows a short guide with a ready-to-copy `[[profiles]]` example. |
 
 ### Classic bar (order and visibility configurable)
 
@@ -155,7 +177,7 @@ Clicking the `profiles` module applies the next preset: output/input device, mas
 
 - `WS_POPUP` + `WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE`: out of Alt+Tab and the taskbar, never steals focus, stays on top.
 - Exact physical anchoring (`SetWindowPos`) with DPI scaling; `work_area` respects the taskbar even when auto-hidden (`SHAppBarMessage(ABM_GETTASKBARPOS)`); `screen` uses the whole monitor.
-- `hide_tray = true` hides `TrayNotifyWnd` and always restores it: normal exit (`on_exit`/`Drop`), *Quit* menu, `panic` (hook + `panic = "unwind"`), Ctrl+C/console close (`SetConsoleCtrlHandler`), and a final cleanup in `main`.
+- **System tray clipping (`[tray] mode = "traypop_only"`, or `[window] hide_tray = true`):** on Windows 11 the tray icons, clock/date and overflow chevron are drawn by the taskbar's XAML content, so hiding `TrayNotifyWnd` alone does not remove them. traypop instead sets a **window region on `Shell_TrayWnd` / `Shell_SecondaryTrayWnd`** that excludes the `TrayNotifyWnd` rectangle: the tray area disappears and clicks pass through to the desktop, while the rest of the taskbar keeps working. A 1-second watchdog re-applies the clip if Explorer recreates the taskbar, the resolution/DPI changes or another process clears the region. It is always restored on normal exit (`on_exit`/`Drop`), *Quit* menu, switching back to *traypop + Windows tray*, `panic` (hook + `panic = "unwind"`) and Ctrl+C/console close (`SetConsoleCtrlHandler`), with a final cleanup in `main`. If traypop is killed while the tray is hidden, the next launch clears the stale clip automatically (a restart of Explorer also restores it).
 - In hot zone mode the overlay is created hidden (`with_visible(false)`) and only shown while the panel is open; closing hides it again without destroying the window or the event loop.
 - A Win32 subclass on the overlay forwards `WM_NCACTIVATE` with `lParam = -1` so Windows does not paint a classic title bar strip over the app while the native context menu is open.
 - Native context menu (in the selected language): *Reload configuration*, *Configure panel…* (opens the drawer on Settings), *Open config.toml* (Notepad), *Quit*.
@@ -202,8 +224,9 @@ OPTIONS:
 | Move the mouse to an edge hot zone (hot zone mode) | Open the drawer next to that zone, with animation |
 | Leave the panel and the zones (main view, opened by a zone, not pinned) | Close with animation after `close_delay_ms` |
 | Pin button in the drawer header | Keep the panel open when the mouse leaves (toggle, saved) |
-| Sliders button in the drawer header | Open Settings (application, zones, animation, boxes) |
-| *Back* / `×` in the drawer | Return to the main view / close the panel |
+| Double-click a box (anywhere outside its buttons/sliders) | Open that box's detail screen: extra info and its own options |
+| Sliders button in the drawer header | Open Settings (application, system tray, zones, animation, boxes, reset order) |
+| *Back* / `×` in the drawer | Return to the main view / close the panel (or leave a box detail screen) |
 | Mouse wheel inside the panel | Scroll the boxes when they do not fit |
 | *Copy IP* / speaker / slider / media controls / profile chip | Copy IP, mute, set volume, play-pause, apply profile… |
 | Mouse wheel over audio | ± `scroll_step` (0.02 by default) |
@@ -224,23 +247,27 @@ Full commented reference in [`config.example.toml`](config.example.toml). Sectio
 - `[window]`: `anchor` (`work_area`/`screen`), margins, `width` (640 by default), `height`, `acrylic`, `hide_tray`, `no_activate`.
 - `[theme]`: colors, `acrylic_wash`, `panel_opacity`, `corner_radius`, `font_body`, `font_display`, sizes (`clock_size`, `date_size`, `volume_size`, `label_size`), `padding_x`, `padding_y`, `module_gap`.
 - `[ui]`: `language` (`auto`, `es`, `en`).
+- `[tray]`: `mode` (`both` = traypop + Windows system tray, default; `traypop_only` = only traypop, hiding the Windows system tray while traypop runs).
+- `[cards]`: `network_details` (`true` by default; show the IP + gateway line in the Network box).
 - `[modules]`: `order = ["net", "telemetry", "audio", "clock", "media", "profiles"]`.
 - `[clock]`: `format`, `date_format`, `show_date`, `show_week`.
 - `[volume]`: `scroll_step`, `poll_ms`.
 - `[network]`: `poll_ms`.
 - `[telemetry]`: `metrics`, `poll_ms`, `process_poll_ms`, `top_processes` (1–5).
-- `[media]`: `poll_ms`.
+- `[media]`: `poll_ms`, `show_when_paused` (`true` by default; the Media box is hidden while paused when `false`).
 - `[behavior]`: `pause_on_fullscreen`, `fullscreen_check_ms`.
 - `[hotzones]`: `enabled` (`true` by default), `thickness` (1–40), `zones` (`top_left`, `top_right`, `left_top`, `left_bottom`, `right_top`, `right_bottom`), `open_delay_ms` (0–2000), `close_delay_ms` (0–5000).
 - `[animation]`: `enabled`, `duration_ms` (0–2000), `style` (`slide`, `fade`, `slide_fade`), `easing` (`linear`, `ease_out_cubic`, `ease_in_out_cubic`, `ease_out_back`).
 - `[drawer]`: `width` (300–640, default 420), `margin` (0–80, default 12), `pinned` (default `false`).
 - `[[profiles]]`: `name`, `output_device`, `input_device`, `refresh_hz`, `volume`.
 
-**Settings saved from the UI (`config.ui.toml`).** Everything changed in the Settings screen (language, hot zones, animation, pin state and box order) is written to a separate file next to the main TOML: `config.toml` → `config.ui.toml` (in general, the same path with the extension replaced by `ui.toml`). The main TOML is never rewritten by the app, so your comments stay intact; the sidecar is applied **on top** at startup and on reload. While that sidecar exists, its sections (`ui`, `hotzones`, `animation`, `drawer`, `modules`) take priority over the main TOML; delete `config.ui.toml` if you want to control those sections from `config.toml` again. An invalid sidecar is ignored with a warning (amber dot and stderr) while keeping the main TOML configuration.
+**Settings saved from the UI (`config.ui.toml`).** Everything changed in the Settings screen or in a box detail screen (language, system-tray mode, legacy `window.hide_tray`, hot zones, animation, pin state, box order, metric selection, clock format/date/week, network IP line, media-when-paused) is written to a separate file next to the main TOML: `config.toml` → `config.ui.toml` (in general, the same path with the extension replaced by `ui.toml`). The installer's "Where should traypop appear?" page also writes this sidecar, and only when you change the default selection (zones, classic bar or *Only traypop*). The main TOML is never rewritten by the app, so your comments stay intact; the sidecar is applied **on top** at startup and on reload. While that sidecar exists, its sections (`ui`, `tray`, `window.hide_tray`, `cards`, `clock`, `hotzones`, `animation`, `drawer`, `media`, `telemetry`, `modules`) take priority over the main TOML; delete `config.ui.toml` if you want to control those sections from `config.toml` again. An invalid sidecar is ignored with a warning (amber dot and stderr) while keeping the main TOML configuration.
 
 Notes:
 
-- For a full system-tray replacement: `anchor = "screen"`, `hide_tray = true` and adjust `margin_y` to your taskbar height. On Windows 11 with an auto-hidden taskbar, `work_area` is safer.
+- For a full system-tray replacement in classic bar mode: `anchor = "screen"`, `hide_tray = true` and adjust `margin_y` to your taskbar height. On Windows 11 with an auto-hidden taskbar, `work_area` is safer.
+- **`Only traypop` (`[tray] mode = "traypop_only"`) vs. `[window] hide_tray = true`:** both use the same taskbar-window clip (the tray area disappears, the rest of the taskbar stays). `[tray] mode` is what Settings edits; `hide_tray` remains for classic-bar setups. Third-party tray widgets that draw in their own windows beside `TrayNotifyWnd` (e.g. battery/headset strips) are not clipped because they are not part of Windows' system tray; the Windows network/volume icons, clock/date, overflow chevron and app tray icons inside the tray are.
+- In `Only traypop` mode the app wakes once per second to re-check the clip (taskbar recreated, resolution changed). CPU cost is negligible.
 - Hot zones use the effective primary work area (same as `anchor = "work_area"`), so they do not trigger on the strip of an auto-hidden taskbar.
 - `chrono`'s `%a`/`%A`/`%b` formats are English (the `unstable-locales` feature is not enabled); numeric ones are language-neutral. The drawer's own long date and calendar use the interface language.
 - `acrylic = true` uses DWM's rounded silhouette (≈ 8 logical px, or square if `corner_radius < 2`). With `acrylic = false` the TOML radius is honored exactly.
@@ -256,7 +283,9 @@ traypop/
 ├── README.md
 ├── assets/                     # icon.png / icon.ico / icon-64.rgba (app icon)
 ├── installer/
-│   ├── traypop.iss             # Inno Setup 6 script (per-user installer, English/Spanish)
+│   ├── traypop.iss             # Inno Setup 6 script (per-user installer, English/Spanish, wizard page)
+│   ├── wizard-large.bmp        # branded wizard side image (icon + wordmark)
+│   ├── wizard-small.bmp        # branded wizard corner icon
 │   ├── LEEME.txt               # bilingual guide shown by the installer
 │   └── RELEASE_NOTES.md        # release notes template ({{VERSION}})
 ├── scripts/
@@ -286,14 +315,15 @@ traypop/
     │   ├── foreground.rs       # fullscreen detection
     │   ├── clipboard.rs        # copy text (Win32)
     │   ├── process.rs          # process name by PID
-    │   ├── tray.rs             # TrayNotifyWnd + panic hook + Ctrl+C
+    │   ├── tray.rs             # Windows tray clip (taskbar window region) + panic hook + Ctrl+C
     │   └── win32.rs            # styles, DWM, WM_NCACTIVATE subclass, anchoring/DPI, drawer geometry, menu, AcrylicBackdrop
     └── ui/                     # presentation (egui); no Win32 or COM
         ├── theme.rs            # tokens + configurable font loading
         ├── icons.rs            # vector icons (speaker, wifi, ethernet, note, pin, etc.)
         ├── widgets.rs          # buttons, slider, bars, truncation, speed formatting
-        ├── drawer.rs           # slide-out panel: header (pin/settings/close/back) and info boxes
-        ├── settings.rs         # Settings screen (application, zones, animation, boxes)
+        ├── drawer.rs           # slide-out panel: header (pin/settings/close/back), double-click and info boxes
+        ├── card_details.rs     # per-box detail screens (Network, Performance, Audio, Clock, Media, Profiles)
+        ├── settings.rs         # Settings screen (application, system tray, zones, animation, boxes, reset order)
         ├── modules/            # compact modules of the classic bar
         │   ├── clock.rs, volume.rs, network.rs, telemetry.rs, media.rs, profiles.rs
         └── panels/             # classic bar panels
@@ -357,11 +387,12 @@ Release build, Windows 11 Pro 26200, RTX 4070 Ti SUPER, 2560×1440, `config.exam
 - **Hot zones:** only on the primary monitor and its effective work area; there is no zone on the bottom edge. Polling is 25 ms (minimum latency ≈ 25 ms + `open_delay_ms`), so a very fast brush against the edge may not open the panel. Zones are invisible and chosen from the six in the sketch.
 - **Fullscreen detection in hot zone mode:** with the drawer closed the UI thread sleeps until a zone event, the watcher or the end of a pause wakes it; the foreground check runs on wake-up, before opening. If an app goes fullscreen while the drawer is open, it hides and discards the drawer on the next check (`fullscreen_check_ms`).
 - **Auto-close:** only applies to the Dashboard opened by a zone, and only while the pin is off; Settings and panels opened from *Configure panel…* never close by themselves (use × or *Back*). After returning from Settings to the Dashboard, if the mouse is outside the panel the auto-close starts counting. The pin state is global (saved in `config.ui.toml`), not per zone.
-- **Sidecar `config.ui.toml`:** while it exists, its sections `ui`, `hotzones`, `animation`, `drawer` and `modules` take priority over `config.toml`; edits to those sections in the main TOML are not visible until you delete the sidecar. The app never rewrites `config.toml`.
-- **Settings UI:** the slider allows 0–600 ms of animation duration (the TOML accepts up to 2000) and zone thickness 1–40; there is no drag-and-drop reordering (↑/↓ buttons) and no "reset to defaults" button. Changes are applied and saved instantly, with no Save button.
+- **Sidecar `config.ui.toml`:** while it exists, its sections `ui`, `tray`, `window.hide_tray`, `cards`, `clock`, `hotzones`, `animation`, `drawer`, `media`, `telemetry` and `modules` take priority over `config.toml`; edits to those sections in the main TOML are not visible until you delete the sidecar. The app never rewrites `config.toml`.
+- **Settings UI:** the slider allows 0–600 ms of animation duration (the TOML accepts up to 2000) and zone thickness 1–40; there is no drag-and-drop reordering (↑/↓ buttons) and no full "reset all settings" button (*Reset order* only resets the box order, with confirmation). Changes are applied and saved instantly, with no Save button.
 - **Language:** Spanish and English are available. `auto` only distinguishes Spanish vs. everything-else (English), it does not read other Windows languages. Switching the language does not rewrite `config.toml` dates (their `chrono` formats stay as configured).
 - **Start with Windows:** writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\traypop` with the path of the running executable. If you move the portable exe, toggle it off and on again (the app reports it as off if the registry entry points to another path). The installer removes the entry on uninstall.
-- **Drawer scroll:** implemented (mouse wheel + scrollbar) for screens where the content does not fit; on the test machine (2560×1440 at 100 %) everything fits (the Settings screen was raised to 940 logical px for the new Application section), so scrolling with overflowing content was not exercised live.
+- **Drawer scroll:** implemented (mouse wheel + scrollbar) for screens where the content does not fit; on the test machine (2560×1440 at 100 %) everything fits (the Settings screen is now ~940 logical px tall with the System tray and box-order sections), so scrolling with overflowing content was not exercised live.
+- **System tray mode (`Only traypop`):** verified live on Windows 11 25H2 (build 26200) with a bottom, auto-hiding taskbar: the Windows network/volume icons, clock/date, overflow chevron and app tray icons disappear together with the `TrayNotifyWnd` area of the taskbar; Start, search and app buttons stay. Third-party tray widgets drawn in their own windows beside `TrayNotifyWnd` (for example battery/headset strips) are not clipped. The tray is restored on exit or when switching back; if the process is killed while active, the clip stays until the next traypop launch (which clears it) or an Explorer restart. Not tested with a side/top taskbar or multiple monitors.
 - **GPU temperature:** not shown; GPU usage and dedicated VRAM come from PDH. Reading temperature needs NVML/ADL or similar (external dependency).
 - **Wi-Fi:** signal is queried through the WLAN API; the test machine had no Wi-Fi adapter, so only the Ethernet/virtual path was validated. Active virtual adapters (ZeroTier, VirtualBox, etc.) also show up in the network panel.
 - **Audio sessions:** the classic mixer panel has no scrolling; if there are more sessions/devices than fit, the first ones are shown (devices sorted with the default first; sessions by name).
@@ -369,13 +400,13 @@ Release build, Windows 11 Pro 26200, RTX 4070 Ti SUPER, 2560×1440, `config.exam
 - **Media:** the source app name depends on what SMTC publishes; play/pause and previous/next were tested and share the same `TrySkip*Async` path.
 - **Profiles:** changing the refresh rate may make Windows reposition the cursor momentarily. Device filters match by exact id or name substring (case-insensitive).
 - **Single monitor:** anchoring, hot zones and the drawer use the primary monitor.
-- **No single instance:** two instances could fight over `TrayNotifyWnd` (and the `Run` value).
+- **No single instance:** two instances could fight over the taskbar window region (and the `Run` value); opening a second instance with one that is hiding the tray can briefly restore and re-clip it.
 - **Calendar:** no keyboard navigation or date selection; only previous/next month and Today.
 - **Unsigned binary:** SmartScreen may warn; heuristic engines also flag unsigned installers (this is why Rustyard installs from the portable ZIP).
 
 ## Verification performed
 
-- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and **31 unit tests** green (adds zone geometry, DPI scaling, degenerate areas, UI sidecar round-trip/validation including `language` and `pinned`, language resolution and translated labels, Windows autostart path matching, calendar month titles in both languages).
+- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and **33 unit tests** green (adds zone geometry, DPI scaling, degenerate areas, UI sidecar round-trip/validation including `language`/`tray`/`pinned`, language resolution and translated labels, tray-mode parsing, Windows autostart path matching, tray clip geometry, calendar month titles in both languages).
 - Manual tests on Windows 11 (final release and debug builds):
   - **Hot zones + drawer (release):**
     - opening from `top_left`, `top_right`, `right_bottom` and `left_bottom` anchors the panel to the right corner (e.g. `top_right` → 2128,12–2548,686; `right_bottom` → 2128,706–2548,1380), visible 198–230 ms after entering the zone;

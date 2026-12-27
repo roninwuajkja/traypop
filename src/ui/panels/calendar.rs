@@ -105,7 +105,6 @@ pub fn show(
     shown_year: i32,
     shown_month: u32,
 ) -> (bool, CalendarActions) {
-    let mut actions = CalendarActions::default();
     let weekday_index = today.weekday().num_days_from_monday() as usize;
     let month_index = today.month0() as usize;
     let subtitle = match lang {
@@ -131,6 +130,22 @@ pub fn show(
         tr(lang, "Calendario", "Calendar"),
         &subtitle,
     );
+    let actions = draw_body(ui, content, theme, lang, today, shown_year, shown_month);
+    (close, actions)
+}
+
+/// Dibuja solo la cuadrícula del calendario (navegación, cabecera de días y días)
+/// dentro de `content`. La usan el panel clásico y la ficha de la caja Reloj.
+pub fn draw_body(
+    ui: &mut Ui,
+    content: Rect,
+    theme: &Theme,
+    lang: Lang,
+    today: NaiveDate,
+    shown_year: i32,
+    shown_month: u32,
+) -> CalendarActions {
+    let mut actions = CalendarActions::default();
     let painter = ui.painter().clone();
 
     let grid_w = content.width().min(448.0);
@@ -206,7 +221,7 @@ pub fn show(
 
     // --- Matriz de días ------------------------------------------------------
     let Some(first_day) = NaiveDate::from_ymd_opt(shown_year, shown_month, 1) else {
-        return (close, actions);
+        return actions;
     };
     let offset = first_day.weekday().num_days_from_monday();
     let days = days_in_month(shown_year, shown_month);
@@ -255,7 +270,7 @@ pub fn show(
         );
     }
 
-    (close, actions)
+    actions
 }
 
 #[cfg(test)]

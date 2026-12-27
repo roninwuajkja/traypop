@@ -1,34 +1,58 @@
-//! Ocultación/restauración segura de `TrayNotifyWnd` (reloj e iconos nativos).
+//! Ocultación/restauración segura de la bandeja del sistema de Windows.
+//!
+//! En Windows 11 los iconos (red, volumen…), el reloj/fecha y el chevron de la
+//! bandeja se dibujan en el contenido XAML de la barra de tareas, así que ocultar
+//! `TrayNotifyWnd` con `ShowWindow` no los quita de la pantalla. En su lugar se
+//! recorta la región de la ventana `Shell_TrayWnd` / `Shell_SecondaryTrayWnd` para
+//! excluir exactamente el rectángulo de `TrayNotifyWnd`: el resto de la barra
+//! (Inicio, búsqueda, apps) sigue funcionando, pero la bandeja desaparece.
 //!
 //! Reglas de diseño:
-//! - Solo se ocultan ventanas visibles cuya clase sea exactamente `TrayNotifyWnd`.
-//! - Los HWND se registran en un estado global para que el hook de panic y el
-//!   manejador de Ctrl+C puedan restaurarlos aunque el event loop no llegue a salir.
-//! - La restauración es idempotente y verifica la clase antes de llamar a `ShowWindow`,
+//! - Solo se tocan barras de tareas cuya clase sea exactamente `Shell_TrayWnd` o
+//!   `Shell_SecondaryTrayWnd` y que tengan un hijo `TrayNotifyWnd` con geometría válida.
+//! - Los HWND recortados se registran en un estado global para que el hook de panic,
+//!   el manejador de Ctrl+C y `Drop` restauren la región aunque el event loop no salga.
+//! - La restauración es idempotente y verifica la clase antes de llamar a `SetWindowRgn`,
 //!   evitando tocar un HWND reciclado por otro proceso.
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    CombineRgn, CreateRectRgn, DeleteObject, EqualRgn, GetWindowRgn, HGDIOBJ, HRGN, RGN_DIFF,
+    RGN_ERROR, SetWindowRgn,
+};
 use windows::Win32::System::Console::{
     CTRL_BREAK_EVENT, CTRL_C_EVENT, CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT,
     SetConsoleCtrlHandler,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, EnumWindows, GetClassNameW, IsWindow, IsWindowVisible, PostMessageW, SW_HIDE,
-    SW_SHOW, ShowWindow, WM_CLOSE,
+    EnumChildWindows, EnumWindows, GetClassNameW, GetWindowRect, IsWindow, PostMessageW, WM_CLOSE,
 };
 use windows::core::BOOL;
 
 const TASK_BAR_CLASSES: [&str; 2] = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd"];
 const TRAY_NOTIFY_CLASS: &str = "TrayNotifyWnd";
 
+/// Firma relativa del recorte: `[ancho, alto, left, top, right, bottom]` de la
+/// bandeja dentro de la ventana de la barra de tareas. No cambia cuando la barra
+/// se desliza al ocultarse/mostrarse (auto-hide), sí con la resolución o el layout.
+type CutSignature = [i32; 6];
+
+#[derive(Debug, Clone, Copy)]
+struct HiddenTaskbar {
+    hwnd: isize,
+    signature: CutSignature,
+}
+
 struct Registry {
     app_hwnd: AtomicIsize,
-    /// HWND ocultados por nosotros, como `isize`, pendientes de restaurar.
-    hidden: Mutex<Vec<isize>>,
+    /// `true` mientras la ocultación esté pedida (aunque no se encontrara la barra aún).
+    active: AtomicBool,
+    /// Barras de tareas recortadas por nosotros, pendientes de restaurar.
+    hidden: Mutex<Vec<HiddenTaskbar>>,
     handler_installed: AtomicBool,
 }
 
@@ -36,9 +60,17 @@ fn registry() -> &'static Registry {
     static REGISTRY: OnceLock<Registry> = OnceLock::new();
     REGISTRY.get_or_init(|| Registry {
         app_hwnd: AtomicIsize::new(0),
+        active: AtomicBool::new(false),
         hidden: Mutex::new(Vec::new()),
         handler_installed: AtomicBool::new(false),
     })
+}
+
+fn hidden_list() -> std::sync::MutexGuard<'static, Vec<HiddenTaskbar>> {
+    match registry().hidden.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    }
 }
 
 /// Asocia el HWND de la app para que el manejador de Ctrl+C pueda pedirle un cierre limpio.
@@ -105,64 +137,48 @@ unsafe extern "system" fn console_ctrl_handler(ctrl_type: u32) -> BOOL {
     }
 }
 
-/// Oculta todas las ventanas `TrayNotifyWnd` visibles de las barras de tareas.
-/// Devuelve cuántas ocultó. Si ya había algunas registradas, las conserva.
+/// Activa la ocultación y recorta las barras de tareas presentes. Devuelve cuántas
+/// quedaron recortadas. Si no hay ninguna (p. ej. Explorer reiniciándose) la
+/// ocultación queda activa para que `ensure_hidden` lo reintente.
 pub fn hide_tray() -> usize {
-    let mut handles = [HWND::default(); 8];
-    let mut count = 0usize;
+    registry().active.store(true, Ordering::SeqCst);
+    apply_hidden_layout()
+}
 
-    // SAFETY: el callback solo escribe en `handles`/`count`, que viven durante la llamada.
-    let context = EnumContext {
-        handles: handles.as_mut_ptr(),
-        capacity: handles.len(),
-        count: &mut count,
-    };
-    let mut context = context;
-    // SAFETY: EnumWindows invoca el callback de forma síncrona antes de retornar.
-    let _ = unsafe {
-        EnumWindows(
-            Some(enum_taskbars),
-            LPARAM((&mut context as *mut EnumContext<'_>) as isize),
-        )
-    };
-
-    let found: Vec<HWND> = handles[..count.min(handles.len())].to_vec();
-    let found_count = found.len();
-    if found_count == 0 {
+/// Reaplica el recorte mientras la ocultación siga activa: cubre un reinicio de
+/// Explorer, un cambio de resolución/DPI o un layout que Explorer haya recreado.
+/// No hace nada si la ocultación no está activa.
+pub fn ensure_hidden() -> usize {
+    if !registry().active.load(Ordering::SeqCst) {
         return 0;
     }
+    apply_hidden_layout()
+}
 
-    {
-        let mut hidden = match registry().hidden.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        for hwnd in &found {
-            let raw = hwnd.0 as isize;
-            if !hidden.contains(&raw) {
-                hidden.push(raw);
+/// Limpia un recorte que haya quedado de una ejecución anterior terminada a la
+/// fuerza (kill). Solo quita regiones que coincidan exactamente con el recorte de
+/// la bandeja actual, así que no toca regiones ajenas.
+pub fn clear_stale_cut() -> usize {
+    let mut cleared = 0;
+    for geometry in collect_taskbars() {
+        if region_matches_cut(geometry.hwnd, geometry.signature) {
+            // SAFETY: la ventana es una barra de tareas viva y su región es nuestro recorte.
+            let result = unsafe { SetWindowRgn(geometry.hwnd, None, true) };
+            if result != 0 {
+                cleared += 1;
             }
         }
     }
-
-    for hwnd in found {
-        // SAFETY: HWND pertenece a Explorer y fue validado por clase y visibilidad.
-        unsafe {
-            let _ = ShowWindow(hwnd, SW_HIDE);
-        }
-    }
-    found_count
+    cleared
 }
 
-/// Restaura todas las ventanas ocultadas. Idempotente y seguro de llamar desde Drop,
+/// Restaura todas las barras recortadas. Idempotente y seguro de llamar desde Drop,
 /// panic hook, manejador de consola o tras volver de `run_native`.
 pub fn restore_tray() {
+    registry().active.store(false, Ordering::SeqCst);
     let handles: Vec<isize> = {
-        let mut hidden = match registry().hidden.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        std::mem::take(&mut *hidden)
+        let mut hidden = hidden_list();
+        hidden.drain(..).map(|entry| entry.hwnd).collect()
     };
 
     for raw in handles {
@@ -170,11 +186,13 @@ pub fn restore_tray() {
             continue;
         }
         let hwnd = HWND(raw as *mut c_void);
-        // SAFETY: comprobamos que el HWND siga siendo una ventana viva y de la clase
-        // esperada antes de mostrarla; nunca tocamos ventanas ajenas recicladas.
+        // SAFETY: comprobamos que el HWND siga siendo una ventana viva de la clase
+        // esperada antes de tocar su región; nunca tocamos ventanas ajenas recicladas.
         unsafe {
-            if IsWindow(Some(hwnd)).as_bool() && window_class(hwnd) == TRAY_NOTIFY_CLASS {
-                let _ = ShowWindow(hwnd, SW_SHOW);
+            if IsWindow(Some(hwnd)).as_bool()
+                && TASK_BAR_CLASSES.contains(&window_class(hwnd).as_str())
+            {
+                let _ = SetWindowRgn(hwnd, None, true);
             }
         }
     }
@@ -187,36 +205,39 @@ pub struct TrayController {
 }
 
 impl TrayController {
-    /// Aplica `hide`. Devuelve `Err` si se pidió ocultar pero no se encontró la bandeja.
+    /// Aplica `hide`. Devuelve `Err` si se pidió ocultar y no se encontró la bandeja
+    /// (la petición queda activa para reintentarla con `ensure`).
     pub fn set_hidden(&mut self, hide: bool) -> Result<(), String> {
         if hide {
             if self.hidden {
                 return Ok(());
             }
-            match hide_tray() {
-                0 => Err("no se encontró ninguna ventana TrayNotifyWnd visible".to_owned()),
-                _ => {
-                    self.hidden = true;
-                    Ok(())
-                }
+            let count = hide_tray();
+            self.hidden = true;
+            if count == 0 {
+                Err(
+                    "no se encontró la bandeja del sistema (Shell_TrayWnd / TrayNotifyWnd)"
+                        .to_owned(),
+                )
+            } else {
+                Ok(())
             }
         } else {
-            if self.hidden {
-                restore_tray();
-                self.hidden = false;
-            }
+            self.restore();
             Ok(())
         }
     }
 
-    pub fn restore(&mut self) {
+    /// Reintenta/aplica el recorte si sigue activo (llamar periódicamente mientras `hidden`).
+    pub fn ensure(&mut self) {
         if self.hidden {
-            restore_tray();
-            self.hidden = false;
-        } else {
-            // Por si otra ruta (panic hook, etc.) dejó algo pendiente.
-            restore_tray();
+            let _ = ensure_hidden();
         }
+    }
+
+    pub fn restore(&mut self) {
+        restore_tray();
+        self.hidden = false;
     }
 }
 
@@ -227,55 +248,197 @@ impl Drop for TrayController {
 }
 
 // ---------------------------------------------------------------------------
-// Enumeración Win32
+// Geometría y enumeración Win32
 // ---------------------------------------------------------------------------
 
-struct EnumContext<'a> {
-    handles: *mut HWND,
-    capacity: usize,
-    count: &'a mut usize,
+#[derive(Debug, Clone, Copy)]
+struct TaskbarGeometry {
+    hwnd: HWND,
+    signature: CutSignature,
 }
 
-impl EnumContext<'_> {
-    fn push(&mut self, hwnd: HWND) {
-        if *self.count < self.capacity {
-            // SAFETY: `handles` apunta a un array vivo de `capacity` elementos.
-            unsafe { *self.handles.add(*self.count) = hwnd };
-            *self.count += 1;
+/// Firma relativa del rectángulo de `TrayNotifyWnd` dentro de la barra de tareas.
+/// `None` si la bandeja no tiene área útil o cubre toda la barra.
+fn hole_signature(tray: RECT, notify: RECT) -> Option<CutSignature> {
+    let width = tray.right - tray.left;
+    let height = tray.bottom - tray.top;
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    let left = (notify.left - tray.left).clamp(0, width);
+    let top = (notify.top - tray.top).clamp(0, height);
+    let right = (notify.right - tray.left).clamp(0, width);
+    let bottom = (notify.bottom - tray.top).clamp(0, height);
+    if right <= left
+        || bottom <= top
+        || (left == 0 && top == 0 && right == width && bottom == height)
+    {
+        return None;
+    }
+    Some([width, height, left, top, right, bottom])
+}
+
+/// Crea la región `rect completa − rect de la bandeja` (el llamador es dueño hasta
+/// pasarla a `SetWindowRgn` con éxito).
+fn cut_region(signature: CutSignature) -> Option<HRGN> {
+    let [width, height, left, top, right, bottom] = signature;
+    // SAFETY: CreateRectRgn solo asigna regiones GDI locales; las coordenadas son válidas.
+    let full = unsafe { CreateRectRgn(0, 0, width, height) };
+    let hole = unsafe { CreateRectRgn(left, top, right, bottom) };
+    if full.0.is_null() || hole.0.is_null() {
+        delete_region(full);
+        delete_region(hole);
+        return None;
+    }
+    // SAFETY: ambas regiones son válidas y `full` es el destino de la combinación.
+    let combined = unsafe { CombineRgn(Some(full), Some(full), Some(hole), RGN_DIFF) };
+    delete_region(hole);
+    if combined == RGN_ERROR {
+        delete_region(full);
+        return None;
+    }
+    Some(full)
+}
+
+fn delete_region(region: HRGN) {
+    if !region.0.is_null() {
+        // SAFETY: `region` es una región GDI creada por nosotros y no pertenece a ninguna ventana.
+        unsafe {
+            let _ = DeleteObject(HGDIOBJ(region.0));
         }
     }
 }
 
-unsafe extern "system" fn enum_taskbars(hwnd: HWND, lparam: LPARAM) -> BOOL {
-    // SAFETY: `lparam` es el `&mut EnumContext` pasado por `hide_tray` en esta misma llamada.
-    let context = unsafe { &mut *(lparam.0 as *mut EnumContext<'_>) };
+/// `true` si la ventana tiene exactamente la región de recorte indicada.
+fn region_matches_cut(hwnd: HWND, signature: CutSignature) -> bool {
+    let Some(expected) = cut_region(signature) else {
+        return false;
+    };
+    // SAFETY: CreateRectRgn devuelve una región GDI local válida.
+    let actual = unsafe { CreateRectRgn(0, 0, 0, 0) };
+    if actual.0.is_null() {
+        delete_region(expected);
+        return false;
+    }
+    // SAFETY: `hwnd` es una ventana viva y `actual` es una región GDI válida.
+    let kind = unsafe { GetWindowRgn(hwnd, actual) };
+    // SAFETY: ambas regiones son válidas.
+    let matches = kind != RGN_ERROR && unsafe { EqualRgn(actual, expected) }.as_bool();
+    delete_region(actual);
+    delete_region(expected);
+    matches
+}
 
-    // SAFETY: `hwnd` lo proporciona EnumWindows y es válido durante el callback.
+fn apply_hidden_layout() -> usize {
+    let geometries = collect_taskbars();
+    let mut hidden = hidden_list();
+    let mut next: Vec<HiddenTaskbar> = Vec::with_capacity(geometries.len());
+
+    for geometry in geometries {
+        let raw = geometry.hwnd.0 as isize;
+        let tracked = hidden.iter().any(|entry| entry.hwnd == raw);
+        let already = tracked
+            && hidden.iter().any(|entry| {
+                entry.hwnd == raw
+                    && entry.signature == geometry.signature
+                    && region_matches_cut(geometry.hwnd, geometry.signature)
+            });
+        if already {
+            next.push(HiddenTaskbar {
+                hwnd: raw,
+                signature: geometry.signature,
+            });
+            continue;
+        }
+        let applied = match cut_region(geometry.signature) {
+            Some(region) => {
+                // SAFETY: `geometry.hwnd` es una barra de tareas viva y `region` está recién creada.
+                let ok = unsafe { SetWindowRgn(geometry.hwnd, Some(region), true) } != 0;
+                if !ok {
+                    // Si SetWindowRgn falla, el sistema no toma posesión de la región.
+                    delete_region(region);
+                }
+                ok
+            }
+            None => false,
+        };
+        if applied || tracked {
+            next.push(HiddenTaskbar {
+                hwnd: raw,
+                signature: geometry.signature,
+            });
+        }
+    }
+
+    *hidden = next;
+    hidden.len()
+}
+
+fn collect_taskbars() -> Vec<TaskbarGeometry> {
+    let mut items: Vec<TaskbarGeometry> = Vec::new();
+    // SAFETY: EnumWindows invoca el callback de forma síncrona con un puntero válido a `items`.
+    let _ = unsafe {
+        EnumWindows(
+            Some(enum_taskbars),
+            LPARAM((&mut items as *mut Vec<TaskbarGeometry>) as isize),
+        )
+    };
+    items
+}
+
+struct NotifySearch {
+    hwnd: HWND,
+}
+
+unsafe extern "system" fn enum_taskbars(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    // SAFETY: `lparam` es el `&mut Vec<TaskbarGeometry>` pasado por `collect_taskbars`.
+    let items = unsafe { &mut *(lparam.0 as *mut Vec<TaskbarGeometry>) };
+
+    // SAFETY: `hwnd` lo proporciona EnumWindows y sigue siendo válido durante el callback.
     let class = unsafe { window_class(hwnd) };
     if TASK_BAR_CLASSES.contains(&class.as_str()) {
+        let mut search = NotifySearch {
+            hwnd: HWND::default(),
+        };
         // SAFETY: EnumChildWindows recorre los hijos de la barra de tareas de forma síncrona.
         let _ = unsafe {
             EnumChildWindows(
                 Some(hwnd),
-                Some(enum_tray_children),
-                LPARAM((context as *mut EnumContext<'_>) as isize),
+                Some(find_notify),
+                LPARAM((&mut search as *mut NotifySearch) as isize),
             )
         };
+        if let (Some(tray), Some(notify)) = (window_rect(hwnd), window_rect(search.hwnd))
+            && let Some(signature) = hole_signature(tray, notify)
+        {
+            items.push(TaskbarGeometry { hwnd, signature });
+        }
     }
     BOOL(1) // seguir enumerando
 }
 
-unsafe extern "system" fn enum_tray_children(hwnd: HWND, lparam: LPARAM) -> BOOL {
+unsafe extern "system" fn find_notify(hwnd: HWND, lparam: LPARAM) -> BOOL {
     // SAFETY: mismo contrato que en `enum_taskbars`.
-    let context = unsafe { &mut *(lparam.0 as *mut EnumContext<'_>) };
+    let search = unsafe { &mut *(lparam.0 as *mut NotifySearch) };
 
     // SAFETY: `hwnd` es un hijo válido durante el callback.
     unsafe {
-        if window_class(hwnd) == TRAY_NOTIFY_CLASS && IsWindowVisible(hwnd).as_bool() {
-            context.push(hwnd);
+        if window_class(hwnd) == TRAY_NOTIFY_CLASS {
+            search.hwnd = hwnd;
+            return BOOL(0); // encontrado: detener la enumeración de hijos
         }
     }
     BOOL(1)
+}
+
+fn window_rect(hwnd: HWND) -> Option<RECT> {
+    if hwnd.0.is_null() {
+        return None;
+    }
+    let mut rect = RECT::default();
+    // SAFETY: `hwnd` proviene de la enumeración y `rect` es un local válido.
+    unsafe { GetWindowRect(hwnd, &mut rect) }.ok()?;
+    (rect.right > rect.left && rect.bottom > rect.top).then_some(rect)
 }
 
 /// SAFETY: `hwnd` debe ser una ventana viva o el llamador acepta que la consulta falle.
@@ -306,5 +469,51 @@ mod tests {
         let mut controller = TrayController::default();
         assert!(controller.set_hidden(false).is_ok());
         controller.restore();
+    }
+
+    #[test]
+    fn hole_signature_is_relative_to_the_taskbar() {
+        let tray = RECT {
+            left: 0,
+            top: 1392,
+            right: 2560,
+            bottom: 1440,
+        };
+        let notify = RECT {
+            left: 2282,
+            top: 1392,
+            right: 2560,
+            bottom: 1440,
+        };
+        assert_eq!(
+            hole_signature(tray, notify),
+            Some([2560, 48, 2282, 0, 2560, 48])
+        );
+        // Auto-hide mueve la barra fuera de pantalla: la firma relativa no cambia.
+        let moved = RECT {
+            left: 0,
+            top: 1438,
+            right: 2560,
+            bottom: 1486,
+        };
+        let moved_notify = RECT {
+            left: 2282,
+            top: 1438,
+            right: 2560,
+            bottom: 1486,
+        };
+        assert_eq!(
+            hole_signature(tray, notify),
+            hole_signature(moved, moved_notify)
+        );
+        // Una bandeja que cubre toda la barra o sin área útil no se recorta.
+        assert_eq!(hole_signature(tray, tray), None);
+        let outside = RECT {
+            left: 3000,
+            top: 1392,
+            right: 3100,
+            bottom: 1440,
+        };
+        assert_eq!(hole_signature(tray, outside), None);
     }
 }
