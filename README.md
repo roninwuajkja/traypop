@@ -2,7 +2,7 @@
 
 [![Release](https://img.shields.io/github/v/release/roninwuajkja/traypop?color=4CC2FF)](https://github.com/roninwuajkja/traypop/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Rustyard](https://img.shields.io/badge/Rustyard-traypop-4CC2FF)](https://rustyard.store/apps/traypop/)
+[![Rustyard](https://img.shields.io/badge/Rustyard-en%20revisi%C3%B3n-4CC2FF)](https://github.com/rustyardorg/rustyard/pull/662)
 
 **Panel desplegable para los bordes de Windows 11**, escrito en Rust (edición 2024, `eframe`/egui + Win32; sin Electron, WebView2 ni Tauri): al pasar el ratón por el borde superior, izquierdo o derecho de la pantalla se abre junto a esa zona un panel animado con **red, rendimiento, audio, reloj, multimedia y perfiles**; al retirar el ratón se cierra solo. Incluye ajustes integrados (zonas, animación y “boxs” de información) y un modo de **barra clásica** con mezclador por aplicación, calendario, top de procesos y perfiles de audio + pantalla. Todo dentro de una única ventana sin bordes, con configuración TOML en caliente.
 
@@ -26,7 +26,7 @@
 - **Desinstalar:** *Configuración → Aplicaciones → Aplicaciones instaladas → traypop* (o `unins000.exe` en la carpeta de instalación). Elimina también `%APPDATA%\traypop`.
 - Cada release incluye el instalador y su archivo `.sha256`; los binarios se compilan y publican con GitHub Actions y atestación de procedencia (`actions/attest-build-provenance`).
 - El ejecutable no está firmado con un certificado de código: SmartScreen puede avisar la primera vez (*Más información → Ejecutar de todas formas*).
-- Ficha en [Rustyard](https://rustyard.store/apps/traypop/): el catálogo la publica cuando los mantenedores aceptan la [propuesta de alta](https://github.com/rustyardorg/rustyard/pull/).
+- Ficha en [Rustyard](https://rustyard.store/): propuesta enviada en [rustyardorg/rustyard#662](https://github.com/rustyardorg/rustyard/pull/662); el catálogo la publica en `https://rustyard.store/apps/traypop/` cuando los mantenedores la aceptan.
 
 ¿Prefieres compilarlo tú? Consulta [Compilar y ejecutar desde el código](#compilar-y-ejecutar-desde-el-código).
 
@@ -378,6 +378,10 @@ Build `--release` con `traypop.exe` (icono y versión incrustados), Windows 11 P
     - instalación silenciosa del `traypop-0.1.0-windows-x86_64-setup.exe` (`/VERYSILENT`): código de salida 0; instala `traypop.exe` (ProductName `traypop`, versión 0.1.0.0), `config.example.toml`, `README.md`, `LICENSE`, `LEEME.txt`, `unins000.exe/.dat` en `%LOCALAPPDATA%\Programs\traypop`; crea `traypop.lnk` en el menú Inicio del usuario y la entrada `traypop 0.1.0` (Publisher `roninwuajkja`, DisplayIcon y UninstallString correctos) en `HKCU\...\Uninstall`; sin UAC;
     - el `traypop.exe` instalado sin argumentos crea `%APPDATA%\traypop\config.toml`, arranca oculto y abre el panel al pasar el ratón por `top_left` (título «traypop» en la cabecera); capturas nuevas en `docs/screenshots/`;
     - desinstalación silenciosa (`unins000.exe /VERYSILENT`): elimina la carpeta de instalación, el acceso directo, la clave de desinstalación y `%APPDATA%\traypop`;
+  - **Publicación (GitHub):**
+    - repositorio público [roninwuajkja/traypop](https://github.com/roninwuajkja/traypop) con CI (`ci.yml`: fmt, clippy y 28 tests en `windows-latest`) y `release.yml` (tests, `cargo build --release`, Inno Setup, atestación con `actions/attest-build-provenance@v4` y `gh release create`);
+    - release [v0.1.0](https://github.com/roninwuajkja/traypop/releases/tag/v0.1.0) con `traypop-0.1.0-windows-x86_64-setup.exe` (4 010 383 bytes) y su `.sha256`; hash comprobado tras descargar (`dfdbd76b…19f7`) y `gh attestation verify` correcto;
+    - instalación silenciosa probada con el instalador descargado de la release: archivos, acceso directo, entrada en *Aplicaciones instaladas* (`traypop 0.1.0`), arranque oculto, apertura por zona `top_left`, creación de `%APPDATA%\traypop\config.toml` y cierre con X;
   - **Pruebas previas conservadas:** barra completa con red, telemetría, audio, reloj y multimedia SMTC; rueda/mute/arrastre y cambio de volumen externo reflejado por el worker; mezclador con dispositivos de salida/entrada y sesiones reales (`brave.exe`, `Mystify.exe`, etc.); panel de red con IP/puerta de enlace y **Copiar IP** verificado en el portapapeles; panel de rendimiento con CPU/RAM/GPU/VRAM y top 5 procesos; finalización de un proceso de prueba; calendario con navegación a enero 2027 y vuelta con *Hoy*; pausa/reanudación real vía SMTC; perfiles de volumen (55 % / 30 %), salida (G733 ↔ Realtek Digital Output) y refresco (360 Hz ↔ 120 Hz); modo pantalla completa; recarga en caliente, configuración inválida, `hide_tray` + salida limpia, Ctrl+C y pruebas previas de menú contextual.
 
 ## Trabajo futuro
