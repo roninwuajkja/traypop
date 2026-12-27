@@ -9,6 +9,7 @@
   <a href="https://github.com/roninwuajkja/traypop/releases"><img src="https://img.shields.io/github/downloads/roninwuajkja/traypop/total?color=21877b" alt="Total downloads"></a>
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.95%2B-b75229?logo=rust" alt="Rust 1.95 or newer"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-526577" alt="MIT license"></a>
+  <a href="https://rustyard.store/apps/traypop/"><img src="https://rustyard.store/badge.svg" alt="Listed on Rustyard"></a>
 
   <p>
     <a href="https://github.com/roninwuajkja/traypop/releases/latest"><strong>Download for Windows 11 x64</strong></a> ·
@@ -112,4 +113,4 @@ The script writes the installer, portable ZIP and SHA-256 checksums to `dist\`.
 
 [Report a bug](https://github.com/roninwuajkja/traypop/issues/new) with your traypop version, Windows build and steps to reproduce it. For taskbar issues, include the display language, scaling percentage and whether auto-hide is enabled.
 
-[Architecture guide (Spanish)](docs/ARQUITECTURA.md) · [Example configuration](config.example.toml) · [MIT license](LICENSE)
+Listed on [Rustyard](https://rustyard.store/apps/traypop/) · [Architecture guide (Spanish)](docs/ARQUITECTURA.md) · [Example configuration](config.example.toml) · [MIT license](LICENSE)
