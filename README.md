@@ -7,10 +7,11 @@
 **Panel desplegable para los bordes de Windows 11**, escrito en Rust (edición 2024, `eframe`/egui + Win32; sin Electron, WebView2 ni Tauri): al pasar el ratón por el borde superior, izquierdo o derecho de la pantalla se abre junto a esa zona un panel animado con **red, rendimiento, audio, reloj, multimedia y perfiles**; al retirar el ratón se cierra solo. Incluye ajustes integrados (zonas, animación y “boxs” de información) y un modo de **barra clásica** con mezclador por aplicación, calendario, top de procesos y perfiles de audio + pantalla. Todo dentro de una única ventana sin bordes, con configuración TOML en caliente.
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" alt="Panel principal de traypop" width="330">
+  <img src="docs/screenshots/dashboard.png" alt="Panel principal de traypop" width="320">
   &nbsp;
-  <img src="docs/screenshots/settings.png" alt="Pantalla de ajustes de traypop" width="330">
+  <img src="docs/screenshots/settings.png" alt="Pantalla de ajustes de traypop" width="320">
 </p>
+<p align="center"><sub>Capturas con el tema oscuro por defecto, panel opaco para la documentación (con <code>acrylic = true</code> el fondo es translúcido y se muestra el acrílico de Windows).</sub></p>
 
 > **Estado:** funcionalidades de las secciones 1–3 del brief y la ampliación de **hot zones + panel desplegable + ajustes** implementadas y probadas en Windows 11 Pro (build 26200), salvo los matices indicados en [Limitaciones y notas honestas](#limitaciones-y-notas-honestas) (p. ej. la temperatura de GPU no se lee; se muestran uso de GPU y VRAM).
 
@@ -68,6 +69,10 @@
 ### Barra principal (modo clásico; orden y visibilidad configurables)
 
 > Se muestra cuando `[hotzones] enabled = false`. Sus módulos son los mismos que las boxs del panel desplegable.
+
+<p align="center">
+  <img src="docs/screenshots/classic-bar.png" alt="Barra clásica de traypop" width="640">
+</p>
 
 | Módulo | Clave TOML | Compacto | Clic |
 |---|---|---|---|
