@@ -20,9 +20,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" width="310" alt="The edge panel with network, performance, audio and clock cards">
-  &nbsp;
-  <img src="docs/screenshots/card-telemetry.png" width="310" alt="Performance details showing system metrics and busy processes">
+  <img src="docs/banner.png" width="100%" alt="traypop — your Windows 11 edge panel for network, audio, performance, media, clock and profiles">
 </p>
 
 > [!IMPORTANT]
@@ -61,6 +59,14 @@ Turn off hot zones in Settings to keep your selected modules visible. The classi
 traypop keeps the native Windows taskbar and all notification icons visible. If auto-hide is enabled, opening traypop raises the taskbar and keeps it visible until you choose **Quit**. Closing the panel leaves traypop running.
 
 After a forced exit, reopen traypop and quit normally to restore auto-hide if Explorer is still running. Older icon-hiding settings are ignored.
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/dashboard.png" width="310" alt="The edge panel with network, performance, audio and clock cards">
+  &nbsp;
+  <img src="docs/screenshots/card-telemetry.png" width="310" alt="Performance details showing system metrics and busy processes">
+</p>
 
 ## Configuration
 
