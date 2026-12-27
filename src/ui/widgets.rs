@@ -26,7 +26,7 @@ pub fn button(
     kind: BtnKind,
 ) -> Response {
     let response = ui.interact(rect, Id::unique(("tr-btn", id_source)), Sense::click());
-    let hovered = ui.input(|i| i.pointer.hover_pos().is_some_and(|p| rect.contains(p)));
+    let hovered = response.hovered() || response.has_focus();
     let painter = ui.painter();
     let radius = CornerRadius::same((rect.height() * 0.5).min(10.0).round() as u8);
 
@@ -64,7 +64,7 @@ pub fn button(
             if hovered { theme.text } else { theme.muted },
         ),
         BtnKind::ChipActive => (
-            Theme::fade(theme.accent, if hovered { 0.28 } else { 0.18 }),
+            Theme::fade(theme.accent, if hovered { 0.42 } else { 0.25 }),
             Theme::fade(theme.accent, 0.60),
             theme.accent,
         ),
@@ -72,6 +72,14 @@ pub fn button(
 
     if fill != Color32::TRANSPARENT {
         painter.rect_filled(rect, radius, fill);
+    }
+    if response.has_focus() {
+        painter.rect_stroke(
+            rect.expand(1.5),
+            radius,
+            Stroke::new(1.5, theme.accent),
+            StrokeKind::Outside,
+        );
     }
     if stroke != Color32::TRANSPARENT {
         painter.rect_stroke(
@@ -107,19 +115,37 @@ pub fn truncate_text(painter: &Painter, text: &str, font: FontId, max_width: f32
     if text_width(painter, text, font.clone()) <= max_width {
         return text.to_owned();
     }
-    let chars: Vec<char> = text.chars().collect();
-    let mut end = chars.len();
-    while end > 0 {
-        end -= 1;
-        let mut candidate: String = chars[..end].iter().collect();
+    if text_width(painter, "…", font.clone()) > max_width {
+        return String::new();
+    }
+    // Measure logarithmically many prefixes, always at UTF-8 boundaries.
+    let mut low = 0;
+    let mut high = text.len();
+    let mut candidate = String::with_capacity(high + 3);
+    while high > low + 1 {
+        let mid = text.ceil_char_boundary(low + (high - low) / 2);
+        let mid = if mid == high {
+            text.floor_char_boundary(high - 1)
+        } else {
+            mid
+        };
+        if mid == low {
+            break;
+        }
+        candidate.clear();
+        candidate.push_str(&text[..mid]);
         candidate.push('…');
         if text_width(painter, &candidate, font.clone()) <= max_width {
-            return candidate;
+            low = mid;
+        } else {
+            high = mid;
         }
     }
-    "…".to_owned()
+    candidate.clear();
+    candidate.push_str(&text[..low]);
+    candidate.push('…');
+    candidate
 }
-
 /// Barra de progreso redondeada no interactiva.
 pub fn draw_bar(painter: &Painter, rect: Rect, fraction: f32, fill: Color32, track: Color32) {
     let radius = CornerRadius::same((rect.height() * 0.5).round().clamp(0.0, 255.0) as u8);

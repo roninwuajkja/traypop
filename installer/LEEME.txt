@@ -1,106 +1,25 @@
-traypop — slide-out panel for the edges of Windows 11
-=====================================================
-
-ENGLISH
--------
-traypop is installed for your user account.
-
-HOW TO USE IT
-At startup traypop stays HIDDEN: there is no bar and no tray icon.
-The edges you picked during setup (or all of them by default) open the panel
-when the mouse touches them. Move the mouse away and the panel closes itself.
-Inside the panel: network, performance, audio, clock, media and profiles.
-
-  - Double-click a box: open its own screen with more info and options:
-      Network       all active adapters, live traffic, copy IP, hide the IP line
-      Performance   choose the metrics in the box, big cards and top processes
-      Audio         master volume, output/input devices and per-app mixer
-      Clock & date  time format, date/ISO week toggles and a full calendar
-      Media         large playback controls, show/hide the box while paused
-      Profiles      all profiles with one-click apply (and how to add them)
-  - Pin button (header): keeps the panel open even when the mouse leaves.
-  - Sliders button (header): Settings (language, Start with Windows, Windows taskbar
-    mode "traypop + Windows taskbar" / "Only traypop", hot zones, animation, box
-    order with Reset order / Confirm, add or remove boxes).
-  - Right-click: menu (reload config, configure panel, open config.toml, quit).
-  - Mouse wheel inside the panel: scroll the boxes when they do not fit.
-
-The interface follows the Windows display language (Spanish or English); you
-can force a language in Settings. "Use the classic always-visible bar" can be
-chosen in Settings or with `enabled = false` under [hotzones]. With "Only
-traypop" the whole Windows taskbar (Start, search, apps and the system tray:
-network, volume, clock/date and tray icons) disappears while traypop runs and
-comes back when traypop exits or you switch back.
-
-The edges and the taskbar choice from the installer are saved in
-%APPDATA%\traypop\config.ui.toml (only when you changed the default selection,
-picked the classic bar or chose "Only traypop"). Change them any time in Settings.
-
-FILES
-  - Program:        %LOCALAPPDATA%\Programs\traypop\traypop.exe
-  - Settings:       %APPDATA%\traypop\config.toml  (created on first start)
-  - UI overrides:   %APPDATA%\traypop\config.ui.toml
-  - Template:       %LOCALAPPDATA%\Programs\traypop\config.example.toml
-
-UNINSTALL
-Settings > Apps > Installed apps > traypop > Uninstall. This removes the
-program, the shortcuts, the autostart entry and %APPDATA%\traypop.
-
-NOTE
-The executable is not code-signed, so Windows SmartScreen may warn the first
-time ("More info" > "Run anyway"). Source code (MIT):
-https://github.com/roninwuajkja/traypop
+TrayPop   /   Windows 11
 
 ESPAÑOL
--------
-traypop se instala para tu cuenta de usuario.
 
-CÓMO SE USA
-Al arrancar, traypop queda OCULTO: no verás ninguna barra ni icono.
-Los bordes que elegiste en la instalación (o todos, por defecto) abren el panel
-al acercar el ratón. Al retirarlo, el panel se cierra solo. Dentro: red,
-rendimiento, audio, reloj, multimedia y perfiles.
+Acerca el puntero a un borde superior o lateral habilitado. Haz doble clic
+en una tarjeta para ver sus detalles. Usa la chincheta para fijar el panel.
+En Ajustes puedes cambiar los bordes, el idioma y el inicio con Windows.
 
-  - Doble clic en una caja: abre su propia pantalla con más información y opciones:
-      Red           todos los adaptadores activos, tráfico, copiar IP, ocultar la IP
-      Rendimiento   elige las métricas de la caja, tarjetas grandes y top de procesos
-      Audio         volumen maestro, dispositivos de salida/entrada y mezclador
-      Reloj y fecha formato de hora, fecha/semana ISO y calendario completo
-      Multimedia    controles grandes y mostrar u ocultar la caja en pausa
-      Perfiles      todos los perfiles para aplicar con un clic (y cómo añadirlos)
-  - Botón de pin (cabecera): mantiene el panel abierto aunque el ratón salga.
-  - Botón de sliders (cabecera): Ajustes (idioma, iniciar con Windows, modo de
-    barra de tareas "traypop + barra de tareas" / "Solo traypop", zonas, animación,
-    orden de boxs con Restablecer orden / Confirmar, añadir o quitar).
-  - Clic derecho: menú (recargar configuración, configurar panel, abrir
-    config.toml, salir).
-  - Rueda dentro del panel: desplaza las boxs si no caben.
+Solo TrayPop oculta el área de notificación en barras compatibles.
+Inicio y tus aplicaciones permanecen visibles. Para recuperar los iconos
+elige TrayPop + Windows o cierra TrayPop.
 
-La interfaz sigue el idioma de pantalla de Windows (español o inglés); puedes
-forzarlo en Ajustes. La barra clásica siempre visible se activa en Ajustes o
-con `enabled = false` en [hotzones]. Con "Solo traypop" desaparece toda la barra
-de tareas de Windows (Inicio, búsqueda, apps y la bandeja: red, volumen,
-reloj/fecha e iconos) mientras traypop está abierto y vuelve al salir o cambiar
-de modo.
+Tu configuración se conserva en %APPDATA%\traypop al desinstalar.
 
-Los bordes y el modo de barra de tareas elegidos en el instalador se guardan en
-%APPDATA%\traypop\config.ui.toml (solo si cambiaste la selección por defecto,
-elegiste la barra clásica o marcaste "Solo traypop"). Puedes cambiarlo cuando
-quieras en Ajustes.
+ENGLISH
 
-ARCHIVOS
-  - Programa:        %LOCALAPPDATA%\Programs\traypop\traypop.exe
-  - Configuración:   %APPDATA%\traypop\config.toml  (se crea al arrancar)
-  - Ajustes de UI:   %APPDATA%\traypop\config.ui.toml
-  - Plantilla:       %LOCALAPPDATA%\Programs\traypop\config.example.toml
+Move the pointer to an enabled top or side edge. Double-click a card
+for details. Pin the panel to keep it open. In Settings, you can change
+the active edges, language and startup preferences.
 
-DESINSTALAR
-Configuración > Aplicaciones > Aplicaciones instaladas > traypop > Desinstalar.
-Elimina el programa, los accesos directos, el inicio automático y
-%APPDATA%\traypop.
+Only TrayPop hides the notification area on compatible taskbars.
+Start and your apps stay visible. Choose TrayPop + Windows or exit
+TrayPop to restore notification icons.
 
-NOTA
-El ejecutable no está firmado con un certificado de código, así que Windows
-SmartScreen puede mostrar un aviso la primera vez ("Más información" >
-"Ejecutar de todas formas"). Código fuente (MIT):
-https://github.com/roninwuajkja/traypop
+Your settings remain in %APPDATA%\traypop after uninstalling.

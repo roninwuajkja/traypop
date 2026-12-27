@@ -353,8 +353,8 @@ impl Default for ThemeConfig {
             acrylic_wash: 0.42,
             panel_opacity: 0.88,
             text: "#F4F7FB".to_owned(),
-            muted: "#8D99A8".to_owned(),
-            accent: "#4CC2FF".to_owned(),
+            muted: "#A8B6C7".to_owned(),
+            accent: "#60DFCC".to_owned(),
             border: "#FFFFFF1F".to_owned(),
             surface_hover: "#FFFFFF0D".to_owned(),
             corner_radius: 12.0,
@@ -786,10 +786,10 @@ pub struct UiConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TrayMode {
-    /// traypop + barra de tareas y bandeja del sistema de Windows (por defecto).
+    /// TrayPop + Windows y bandeja del sistema de Windows (por defecto).
     #[default]
     Both,
-    /// Solo traypop: oculta la barra de tareas de Windows mientras la app está abierta.
+    /// Solo TrayPop: oculta la bandeja de Windows mientras la app está abierta.
     TraypopOnly,
 }
 
@@ -805,12 +805,8 @@ impl TrayMode {
 
     pub const fn label(self, lang: Lang) -> &'static str {
         match self {
-            Self::Both => tr(
-                lang,
-                "traypop + barra de tareas",
-                "traypop + Windows taskbar",
-            ),
-            Self::TraypopOnly => tr(lang, "Solo traypop", "Only traypop"),
+            Self::Both => tr(lang, "TrayPop + Windows", "TrayPop + Windows"),
+            Self::TraypopOnly => tr(lang, "Solo TrayPop", "Only TrayPop"),
         }
     }
 }
@@ -1238,7 +1234,7 @@ refresh_hz = 60
 
     #[test]
     fn hex_rgba_parses_short_and_long_forms() {
-        assert_eq!(parse_hex_rgba("#4CC2FF").unwrap(), [0x4C, 0xC2, 0xFF, 0xFF]);
+        assert_eq!(parse_hex_rgba("#60DFCC").unwrap(), [0x60, 0xDF, 0xCC, 0xFF]);
         assert_eq!(
             parse_hex_rgba("#FFFFFF1F").unwrap(),
             [0xFF, 0xFF, 0xFF, 0x1F]

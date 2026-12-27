@@ -126,21 +126,10 @@ fn telemetry_worker(
     let mut last_poll = Instant::now() - Duration::from_secs(60);
 
     loop {
-        if paused.load(Ordering::Relaxed) {
-            match commands.recv_timeout(Duration::from_millis(200)) {
-                Ok(TelemetryCommand::Shutdown) => break,
-                Ok(TelemetryCommand::SetPollInterval(i)) => poll_interval = i,
-                Ok(TelemetryCommand::SetProcessPollInterval(i)) => process_interval = i,
-                Ok(TelemetryCommand::SetTopProcesses(n)) => top_processes = n,
-                Ok(_) | Err(RecvTimeoutError::Timeout) => continue,
-                Err(RecvTimeoutError::Disconnected) => break,
-            }
-        }
-
         let timeout = poll_interval.saturating_sub(last_poll.elapsed());
         let mut force = false;
         let mut exit = false;
-        match commands.recv_timeout(timeout) {
+        match super::wait_command(&commands, &paused, timeout) {
             Ok(cmd) => {
                 process_command(
                     cmd,
@@ -171,6 +160,12 @@ fn telemetry_worker(
         }
         if exit {
             break;
+        }
+        if paused.load(Ordering::Acquire) {
+            // Release PDH handles and per-process history between sessions.
+            sampler = Sampler::new();
+            last_published = None;
+            continue;
         }
 
         if force || last_poll.elapsed() >= poll_interval {

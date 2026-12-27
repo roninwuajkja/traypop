@@ -359,25 +359,9 @@ fn audio_worker(
     let mut last_poll = Instant::now() - Duration::from_secs(60);
 
     loop {
-        if paused.load(Ordering::Relaxed) {
-            // En modo juego/pantalla completa no se sondea Core Audio; sólo se atienden
-            // comandos de apagado o cambio de configuración.
-            match commands.recv_timeout(Duration::from_millis(200)) {
-                Ok(AudioCommand::Shutdown) => break,
-                Ok(cmd) => {
-                    if matches!(state.apply(cmd), CommandOutcome::Exit) {
-                        break;
-                    }
-                }
-                Err(RecvTimeoutError::Timeout) => continue,
-                Err(RecvTimeoutError::Disconnected) => break,
-            }
-            continue;
-        }
-
         let timeout = state.poll_interval.saturating_sub(last_poll.elapsed());
         let mut batch = Vec::new();
-        match commands.recv_timeout(timeout) {
+        match super::wait_command(&commands, &paused, timeout) {
             Ok(first) => {
                 batch.push(first);
                 while let Ok(next) = commands.try_recv() {
@@ -398,6 +382,9 @@ fn audio_worker(
         }
         if exit {
             break;
+        }
+        if paused.load(Ordering::Acquire) {
+            continue;
         }
 
         let details_due = state.details_dirty

@@ -148,7 +148,7 @@ pub fn show(
     painter.text(
         pos2(left, y + 8.0),
         Align2::LEFT_CENTER,
-        tr(lang, "BARRA DE TAREAS DE WINDOWS", "WINDOWS TASKBAR"),
+        tr(lang, "BANDEJA DEL SISTEMA", "SYSTEM TRAY"),
         section_font.clone(),
         Theme::fade(theme.muted, 0.95),
     );
@@ -181,13 +181,13 @@ pub fn show(
     let tray_note_font = body_font((theme.label_size + 1.0).max(9.0));
     let tray_note_1 = tr(
         lang,
-        "Solo traypop oculta la barra de tareas (Inicio, búsqueda, apps y bandeja)",
-        "Only traypop hides the Windows taskbar (Start, search, apps and tray)",
+        "Solo TrayPop oculta los iconos y el reloj de la bandeja.",
+        "Only TrayPop hides notification icons and the clock.",
     );
     let tray_note_2 = tr(
         lang,
-        "mientras traypop está abierto; se restaura al salir.",
-        "while traypop runs; restored when it exits.",
+        "Inicio y las aplicaciones siguen visibles.",
+        "Start and pinned apps stay visible.",
     );
     painter.text(
         pos2(left, y + 2.0),

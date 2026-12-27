@@ -166,7 +166,7 @@ fn print_help() {
     println!(
         "{APP_NAME} {} — slide-out panel for the edges of Windows 11: network, performance,\n\
          audio, clock, media and profiles; optional classic bar mode (hotzones.enabled = false)\n\
-         and Only traypop mode (hides the Windows taskbar and its system tray while traypop runs)\n\n\
+         and Only traypop mode (hides the notification area while keeping Start and apps)\n\n\
          USAGE:\n    traypop [OPTIONS]\n\n\
          OPTIONS:\n    -c, --config <path>   TOML config file (default %APPDATA%\\traypop\\config.toml)\n    \
          -h, --help            Show this help and exit\n    \
@@ -176,7 +176,7 @@ fn print_help() {
                                    panel opens next to that edge and closes when you leave\n    \
          Pin button in the header  Keep the panel open even when the mouse leaves\n    \
          Double-click a box        Open its detail screen (rates, metrics, audio, clock, media)\n    \
-         Sliders button in header  Settings: language, Start with Windows, Windows taskbar mode,\n    \
+         Sliders button in header  Settings: language, Start with Windows, system tray mode,\n    \
                                    hot zones, animation, box order\n    \
          Mouse wheel over volume   Volume ±2% per notch\n    \
          Middle click on volume    Toggle mute\n    \

@@ -91,7 +91,7 @@ pub fn shell(
     let top = full_rect.top() + 12.0;
     let painter = ui.painter().clone();
 
-    let title_font = display_font(16.0);
+    let title_font = display_font(17.0);
     painter.text(
         pos2(left, top + 11.0),
         Align2::LEFT_CENTER,
@@ -100,7 +100,7 @@ pub fn shell(
         theme.text,
     );
     if !subtitle.is_empty() {
-        let sub_font = body_font(10.0);
+        let sub_font = body_font(11.0);
         let buttons_w = if show_settings { 132.0 } else { 80.0 };
         painter.text(
             pos2(left, top + 28.0),
@@ -313,7 +313,27 @@ pub fn show_dashboard(
                 Id::unique(("drawer-card", module.key())),
                 Sense::click(),
             );
-            if card.double_clicked() {
+            if card.hovered() || card.has_focus() {
+                painter.rect_filled(
+                    rect,
+                    CornerRadius::same(11),
+                    Theme::fade(theme.accent, 0.08),
+                );
+                painter.rect_stroke(
+                    rect,
+                    CornerRadius::same(11),
+                    Stroke::new(1.0, Theme::fade(theme.accent, 0.55)),
+                    StrokeKind::Inside,
+                );
+                card.clone().on_hover_text(tr(
+                    lang,
+                    "Doble clic para ver detalles",
+                    "Double-click for details",
+                ));
+            }
+            if card.double_clicked()
+                || (card.has_focus() && ui.input(|i| i.key_pressed(eframe::egui::Key::Enter)))
+            {
                 actions.open_card = Some(*module);
             }
             match module {
@@ -387,21 +407,21 @@ fn draw_box(
     painter.rect_filled(
         rect,
         CornerRadius::same(11),
-        Theme::with_alpha(theme.text, 0.045),
+        Theme::with_alpha(theme.text, 0.065),
     );
     painter.rect_stroke(
         rect.shrink(0.5),
         CornerRadius::same(11),
-        Stroke::new(1.0, Theme::with_alpha(theme.text, 0.07)),
+        Stroke::new(1.0, theme.border),
         StrokeKind::Inside,
     );
-    let title_font = display_font((theme.label_size + 0.5).max(8.5));
+    let title_font = display_font((theme.label_size + 1.5).max(10.0));
     painter.text(
         pos2(rect.left() + 12.0, rect.top() + 14.0),
         Align2::LEFT_CENTER,
         title,
         title_font,
-        Theme::fade(theme.muted, 0.95),
+        theme.accent,
     );
     if let Some(right) = right_text {
         let small = body_font((theme.label_size + 0.5).max(8.5));

@@ -1,12 +1,12 @@
-; traypop installer for Windows 11 (Inno Setup 6).
+﻿; TrayPop installer for Windows 11 (Inno Setup 6).
 ;
 ; Build from the repository root after `cargo build --release`:
-;   ISCC.exe /DAppVersion=0.3.1 installer\traypop.iss
+;   ISCC.exe /DAppVersion=0.4.0 installer\traypop.iss
 ; or run scripts\build-installer.ps1 (reads the version from Cargo.toml, builds
 ; the release, creates the installer + portable ZIP and their SHA-256 in dist\).
 
 #ifndef AppVersion
-  #define AppVersion "0.3.1"
+  #define AppVersion "0.4.0"
 #endif
 #define AppName "traypop"
 #define AppExe "traypop.exe"
@@ -42,7 +42,8 @@ WizardSmallImageFile=wizard-small.bmp
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 LicenseFile=..\LICENSE
-InfoAfterFile=LEEME.txt
+DisableWelcomePage=no
+
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -56,11 +57,13 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [CustomMessages]
+spanish.ViewReadme=Abrir la guía rápida
+english.ViewReadme=Open the quick guide
 english.ShortcutsGroup=Shortcuts:
 english.DesktopIcon=Create a desktop shortcut
 english.LaunchApp=Launch traypop
 english.ZonesPageTitle=Where should traypop appear?
-english.ZonesPageSubtitle=Pick the screen edges that open the panel when you hover them, and whether the Windows taskbar stays. You can change this later in Settings.
+english.ZonesPageSubtitle=Choose how to open the panel. You can change these settings later.
 english.ZoneTopLeft=Top edge — left half
 english.ZoneTopRight=Top edge — right half
 english.ZoneLeftTop=Left edge — upper half
@@ -68,16 +71,16 @@ english.ZoneLeftBottom=Left edge — lower half
 english.ZoneRightTop=Right edge — upper half
 english.ZoneRightBottom=Right edge — lower half
 english.ZoneClassic=Use the classic always-visible bar instead (no hot zones)
-english.ZoneHint1=traypop starts hidden: move the mouse to a chosen edge to open the panel.
+english.ZoneHint1=With hot zones enabled, move the pointer to a selected edge to open the panel.
 english.ZoneHint2=Change it any time in Settings (sliders button in the panel header).
 english.ZoneNeedOne=Check at least one screen edge, or choose the classic bar.
-english.TrayOnly=Only traypop: hide the Windows taskbar (no tray)
-english.TrayHint=Hides the whole Windows taskbar (Start, search, apps and system tray) while traypop runs; restored when traypop exits (or switch back in Settings).
+english.TrayOnly=Only TrayPop · Hide notification icons and clock
+english.TrayHint=Start and apps stay visible. The desktop may show through the tray area. Exit TrayPop to restore it.
 spanish.ShortcutsGroup=Accesos directos:
 spanish.DesktopIcon=Crear un acceso directo en el escritorio
 spanish.LaunchApp=Iniciar traypop
 spanish.ZonesPageTitle=¿Dónde quieres que aparezca traypop?
-spanish.ZonesPageSubtitle=Elige los bordes de la pantalla que abren el panel al pasar el ratón y si se mantiene la barra de tareas de Windows. Podrás cambiarlo en Ajustes.
+spanish.ZonesPageSubtitle=Elige cómo abrir el panel. Puedes cambiarlo después en Ajustes.
 spanish.ZoneTopLeft=Borde superior — mitad izquierda
 spanish.ZoneTopRight=Borde superior — mitad derecha
 spanish.ZoneLeftTop=Borde izquierdo — mitad superior
@@ -85,11 +88,11 @@ spanish.ZoneLeftBottom=Borde izquierdo — mitad inferior
 spanish.ZoneRightTop=Borde derecho — mitad superior
 spanish.ZoneRightBottom=Borde derecho — mitad inferior
 spanish.ZoneClassic=Usar la barra clásica siempre visible (sin zonas sensibles)
-spanish.ZoneHint1=traypop arranca oculto: acerca el ratón a un borde elegido para abrir el panel.
-spanish.ZoneHint2=Puedes cambiarlo cuando quieras en Ajustes (botón de sliders del panel).
+spanish.ZoneHint1=Con zonas activas, acerca el puntero a un borde elegido para abrir el panel.
+spanish.ZoneHint2=Abre Ajustes desde la cabecera del panel para cambiar los bordes.
 spanish.ZoneNeedOne=Marca al menos un borde de la pantalla, o elige la barra clásica.
-spanish.TrayOnly=Solo traypop: ocultar la barra de tareas de Windows (sin bandeja)
-spanish.TrayHint=Oculta toda la barra de tareas (Inicio, búsqueda, apps y bandeja) mientras traypop está abierto; se restaura al salir (o cambia en Ajustes).
+spanish.TrayOnly=Solo TrayPop · Ocultar los iconos de la bandeja y el reloj
+spanish.TrayHint=Inicio y las aplicaciones siguen visibles. Puede verse el escritorio en el espacio de la bandeja. Se restaura al salir.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:ShortcutsGroup}"; Flags: unchecked
@@ -106,15 +109,14 @@ Name: "{userprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{ap
 Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
+Filename: "{app}\LEEME.txt"; Description: "{cm:ViewReadme}"; Flags: shellexec postinstall unchecked skipifsilent
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 ; Autostart is toggled in the app's Settings (HKCU\...\Run\traypop); remove it on uninstall.
 Filename: "{cmd}"; Parameters: "/C reg delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Run"" /v traypop /f >nul 2>&1"; Flags: runhidden; RunOnceId: "RemoveTraypopAutostart"
 
-[UninstallDelete]
-; User settings live in %APPDATA%\traypop; removed on uninstall.
-Type: filesandordirs; Name: "{userappdata}\traypop"
+; Keep personal configuration and profiles across reinstalls.
 
 [Code]
 var
@@ -294,7 +296,7 @@ begin
   if (HotzonesSnippet = '') and (TraySnippet = '') then
     Exit;
 
-  Content := '# Generated by the traypop installer (edit these options in traypop Settings).' + #13#10 + #13#10;
+  Content := '# Generated by the TrayPop installer (edit these options in traypop Settings).' + #13#10 + #13#10;
   if HotzonesSnippet <> '' then
     Content := Content + HotzonesSnippet + #13#10;
   if TraySnippet <> '' then

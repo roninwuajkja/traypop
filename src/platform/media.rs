@@ -84,22 +84,10 @@ fn media_worker(
     let mut last_poll = Instant::now() - Duration::from_secs(60);
 
     loop {
-        if paused.load(Ordering::Relaxed) {
-            match commands.recv_timeout(Duration::from_millis(200)) {
-                Ok(MediaCommand::Shutdown) => break,
-                Ok(MediaCommand::SetPollInterval(interval)) => {
-                    poll_interval = interval;
-                    continue;
-                }
-                Ok(_) | Err(RecvTimeoutError::Timeout) => continue,
-                Err(RecvTimeoutError::Disconnected) => break,
-            }
-        }
-
         let timeout = poll_interval.saturating_sub(last_poll.elapsed());
         let mut force = false;
         let mut exit = false;
-        match commands.recv_timeout(timeout) {
+        match super::wait_command(&commands, &paused, timeout) {
             Ok(cmd) => {
                 apply_media_command(cmd, &mut poll_interval, &mut manager, &mut force, &mut exit);
                 while !exit {
@@ -120,6 +108,9 @@ fn media_worker(
         }
         if exit {
             break;
+        }
+        if paused.load(Ordering::Acquire) {
+            continue;
         }
 
         if force || last_poll.elapsed() >= poll_interval {

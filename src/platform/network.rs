@@ -92,22 +92,10 @@ fn network_worker(
     let mut last_poll = Instant::now() - Duration::from_secs(60);
 
     loop {
-        if paused.load(Ordering::Relaxed) {
-            match commands.recv_timeout(Duration::from_millis(200)) {
-                Ok(NetworkCommand::Shutdown) => break,
-                Ok(NetworkCommand::SetPollInterval(interval)) => {
-                    poll_interval = interval;
-                    continue;
-                }
-                Ok(NetworkCommand::Refresh) | Err(RecvTimeoutError::Timeout) => continue,
-                Err(RecvTimeoutError::Disconnected) => break,
-            }
-        }
-
         let timeout = poll_interval.saturating_sub(last_poll.elapsed());
         let mut refresh = false;
         let mut exit = false;
-        match commands.recv_timeout(timeout) {
+        match super::wait_command(&commands, &paused, timeout) {
             Ok(NetworkCommand::Shutdown) => exit = true,
             Ok(NetworkCommand::SetPollInterval(interval)) => poll_interval = interval,
             Ok(NetworkCommand::Refresh) => refresh = true,
@@ -116,6 +104,9 @@ fn network_worker(
         }
         if exit {
             break;
+        }
+        if paused.load(Ordering::Acquire) {
+            continue;
         }
         while let Ok(cmd) = commands.try_recv() {
             match cmd {

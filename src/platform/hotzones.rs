@@ -99,7 +99,13 @@ fn hotzone_worker(
     let mut was_inside = false;
 
     loop {
-        match commands.recv_timeout(POLL_INTERVAL) {
+        match commands.recv_timeout(if !enabled {
+            Duration::from_secs(86400)
+        } else if paused.load(Ordering::Acquire) {
+            Duration::from_millis(200)
+        } else {
+            POLL_INTERVAL
+        }) {
             Ok(HotZoneCommand::Shutdown) => break,
             Ok(HotZoneCommand::Configure {
                 enabled: new_enabled,

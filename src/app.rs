@@ -181,6 +181,7 @@ pub struct TraypopApp {
     config_path: PathBuf,
     hwnd: windows::Win32::Foundation::HWND,
     paused: Arc<AtomicBool>,
+    sensors_idle: Arc<AtomicBool>,
     // Servicios de backend (cada uno con su hilo y su canal de instantáneas).
     audio: AudioService,
     audio_snapshot: AudioSnapshot,
@@ -246,28 +247,29 @@ impl TraypopApp {
         let lang = config.ui.language.resolve(system_lang);
         let autostart = autostart::is_enabled();
 
+        let sensors_idle = Arc::new(AtomicBool::new(config.hotzones.enabled));
         let paused = Arc::new(AtomicBool::new(false));
         let audio = AudioService::spawn(
             cc.egui_ctx.clone(),
             config.volume.poll_interval(),
-            paused.clone(),
+            sensors_idle.clone(),
         );
         let network = NetworkService::spawn(
             cc.egui_ctx.clone(),
             config.network.poll_interval(),
-            paused.clone(),
+            sensors_idle.clone(),
         );
         let telemetry = TelemetryService::spawn(
             cc.egui_ctx.clone(),
             config.telemetry.poll_interval(),
             config.telemetry.process_poll_interval(),
             config.telemetry.top_processes,
-            paused.clone(),
+            sensors_idle.clone(),
         );
         let media = MediaService::spawn(
             cc.egui_ctx.clone(),
             config.media.poll_interval(),
-            paused.clone(),
+            sensors_idle.clone(),
         );
         let hotzones_service = HotZoneService::spawn(
             cc.egui_ctx.clone(),
@@ -314,7 +316,7 @@ impl TraypopApp {
         }
         let hide_tray = config.window.hide_tray || config.tray.mode == TrayMode::TraypopOnly;
         if let Err(err) = tray.set_hidden(hide_tray) {
-            status_error = Some(format!("No se pudo ocultar la barra de tareas: {err}"));
+            status_error = Some(format!("No se pudo ocultar la bandeja: {err}"));
         }
 
         let today = Local::now().date_naive();
@@ -327,6 +329,7 @@ impl TraypopApp {
             config_path,
             hwnd,
             paused,
+            sensors_idle,
             audio,
             audio_snapshot: AudioSnapshot::default(),
             network,
@@ -392,11 +395,13 @@ impl TraypopApp {
                 self.reload_due = Some(now + WATCHER_DEBOUNCE);
             }
         }
-        if let Some(due) = self.reload_due
-            && now >= due
-        {
-            self.reload_due = None;
-            self.reload_config(ctx);
+        if let Some(due) = self.reload_due {
+            if now >= due {
+                self.reload_due = None;
+                self.reload_config(ctx);
+            } else {
+                ctx.request_repaint_after(due - now);
+            }
         }
     }
 
@@ -447,6 +452,7 @@ impl TraypopApp {
         let no_activate = new_config.window.no_activate;
         let hotzones_cfg = new_config.hotzones.clone();
         self.config = new_config;
+        self.sync_sensors();
         self.lang = self.config.ui.language.resolve(self.system_lang);
         self.autostart = autostart::is_enabled();
         if let Some(index) = self.profile_index
@@ -490,11 +496,11 @@ impl TraypopApp {
     fn sync_system_tray(&mut self) {
         let hide = self.system_tray_hidden();
         if let Err(err) = self.tray.set_hidden(hide) {
-            self.status_error = Some(format!("No se pudo ocultar la barra de tareas: {err}"));
+            self.status_error = Some(format!("No se pudo ocultar la bandeja: {err}"));
         }
     }
 
-    /// Mantiene la barra de tareas oculta si Explorer la vuelve a mostrar o la recrea.
+    /// Mantiene la bandeja oculta si Explorer la vuelve a mostrar o la recrea.
     fn maintain_system_tray(&mut self, ctx: &egui::Context, now: Instant) {
         if !self.system_tray_hidden() {
             return;
@@ -577,6 +583,14 @@ impl TraypopApp {
         }
     }
 
+    // The edge detector stays awake while all data workers wait for commands.
+    fn sync_sensors(&self) {
+        let idle = self.game_hidden || (self.config.hotzones.enabled && self.drawer.is_none());
+        if self.sensors_idle.swap(idle, Ordering::AcqRel) && !idle {
+            self.refresh_dashboard_services();
+        }
+    }
+
     fn refresh_dashboard_services(&self) {
         self.audio.send(AudioCommand::RefreshDetails);
         self.network.send(NetworkCommand::Refresh);
@@ -617,7 +631,7 @@ impl TraypopApp {
             applied: None,
             last_frame: now,
         });
-        self.refresh_dashboard_services();
+        self.sync_sensors();
         self.update_drawer(ctx, now);
         ctx.request_repaint();
     }
@@ -670,6 +684,7 @@ impl TraypopApp {
     }
 
     fn finish_close_drawer(&mut self, ctx: &egui::Context) {
+        self.sync_sensors();
         self.backdrop.hide();
         if self.config.hotzones.enabled {
             self.placement = None;
@@ -1056,7 +1071,7 @@ impl TraypopApp {
                 changed = true;
             }
             // `[window] hide_tray` (barra clásica) es la otra vía para ocultar la
-            // barra de tareas; al elegir "traypop + barra de tareas" se desactiva también.
+            // bandeja; al elegir "TrayPop + Windows" se desactiva también.
             if mode == TrayMode::Both && self.config.window.hide_tray {
                 self.config.window.hide_tray = false;
                 changed = true;
@@ -1492,6 +1507,7 @@ impl TraypopApp {
             return;
         }
         self.game_hidden = hidden;
+        self.sync_sensors();
         if hidden {
             self.paused.store(true, Ordering::SeqCst);
             if let Some(state) = self.drawer {
@@ -1513,10 +1529,7 @@ impl TraypopApp {
                 win32::set_overlay_visible(self.hwnd, true);
                 self.reposition_window(ctx);
             }
-            self.network.send(NetworkCommand::Refresh);
-            self.telemetry.send(TelemetryCommand::Refresh);
-            self.media.send(MediaCommand::Refresh);
-            self.audio.send(AudioCommand::RefreshDetails);
+
             if self.panel == Some(PanelKind::Mixer) {
                 self.audio.send(AudioCommand::SetDetailsActive(true));
             }
@@ -1963,6 +1976,7 @@ impl eframe::App for TraypopApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // eframe lo invoca antes de `ui` y también mientras la ventana está oculta.
         let now = Instant::now();
+        self.process_watcher(ctx, now);
         self.maintain_system_tray(ctx, now);
         self.maintain_fullscreen(ctx, now);
         if self.game_hidden {
@@ -1988,7 +2002,6 @@ impl eframe::App for TraypopApp {
         let now = Instant::now();
 
         self.drain_services();
-        self.process_watcher(&ctx, now);
 
         if self.drawer.is_some() {
             self.update_drawer(&ctx, now);
