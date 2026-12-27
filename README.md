@@ -323,9 +323,9 @@ Release build, Windows 11 Pro 26200, RTX 4070 Ti SUPER, 2560×1440, `config.exam
 
 | Metric | Result |
 |---|---|
-| Binary (`traypop.exe`, v0.2.0 local build) | **5.49 MB** (5 754 880 bytes) |
-| Installer (`traypop-0.2.0-windows-x86_64-setup.exe`) | **3.85 MB** (4 041 974 bytes; Inno Setup LZMA2/max) |
-| Portable ZIP (`traypop-0.2.0-windows-x86_64-portable.zip`) | **2.45 MB** (2 572 941 bytes) |
+| Binary (`traypop.exe`, v0.2.0 release build) | **5.42 MB** (5 680 640 bytes); 5.75 MB in the local build with Rust 1.100.1 |
+| Installer (`traypop-0.2.0-windows-x86_64-setup.exe`) | **3.84 MB** (4 024 437 bytes; Inno Setup LZMA2/max) |
+| Portable ZIP (`traypop-0.2.0-windows-x86_64-portable.zip`) | **2.43 MB** (2 546 806 bytes; ZIP with `traypop.exe`, README, LICENSE and template) |
 | Startup in hot zone mode | hidden window created **20–35 ms** after process start (3 warm runs) |
 | Startup in classic mode (`enabled = false`) | bar visible at **126–155 ms** (3 warm runs, measured from process creation) |
 | First open from a zone (80 ms delay + 220 ms animation) | window visible at **198–230 ms** after entering the zone; full animation in ~430 ms |
@@ -399,7 +399,7 @@ Release build, Windows 11 Pro 26200, RTX 4070 Ti SUPER, 2560×1440, `config.exam
     - silent uninstall (`unins000.exe /VERYSILENT`): removes the install folder, the Start Menu shortcut, the uninstall key, `%APPDATA%\traypop` and the autostart value;
   - **GitHub publication:**
     - public repository [roninwuajkja/traypop](https://github.com/roninwuajkja/traypop) with CI (`ci.yml`: fmt, clippy and unit tests on `windows-latest`) and `release.yml` (tests, `cargo build --release --locked`, Inno Setup, portable ZIP, attestation with `actions/attest-build-provenance@v4` and `gh release create`);
-    - releases [v0.1.0](https://github.com/roninwuajkja/traypop/releases/tag/v0.1.0), [v0.1.1](https://github.com/roninwuajkja/traypop/releases/tag/v0.1.1) and v0.2.0 (latest): installer, portable ZIP and their `.sha256`; hashes checked after download and `gh attestation verify` OK;
+    - releases [v0.1.0](https://github.com/roninwuajkja/traypop/releases/tag/v0.1.0), [v0.1.1](https://github.com/roninwuajkja/traypop/releases/tag/v0.1.1) and [v0.2.0](https://github.com/roninwuajkja/traypop/releases/tag/v0.2.0) (latest): installer, portable ZIP and their `.sha256`; v0.2.0 assets: installer `717835aa…524f42` (4 024 437 bytes), portable ZIP `95c28c5f…c922a50` (2 546 806 bytes); hashes checked after download and `gh attestation verify` OK for both files;
   - **Rustyard ([PR #662](https://github.com/rustyardorg/rustyard/pull/662)):**
     - v0.1.0 check: Provenance ✅, Source commit ✅, Dependencies ✅, Red flags ✅, Publisher ➖ (account younger than 90 days), Build match ➖, VirusTotal ❌ (APEX, Cylance and DeepInstinct flagged the Inno Setup `.exe`: 3 of 63 engines; the limit is 2);
     - v0.1.1 switched the manifest to the portable ZIP (`type = "zip"`, `asset_pattern = "traypop-*-windows-x86_64-portable.zip"`): **VirusTotal ✅ 0 of 64 engines**, Provenance ✅, Source commit ✅, Dependencies ✅, Red flags ✅, Build match ✅ (40 crates in the ZIP found in `Cargo.lock`), Publisher ➖, Sandbox ➖ (no Linux binary); Source review pending on a maintainer, PR label `waiting on maintainer`, no failures. Once merged it will be listed at `https://rustyard.store/apps/traypop/`;
