@@ -1,0 +1,36 @@
+name: Badges
+
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  badges:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Update self-hosted SVG badges
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .\scripts\update-badges.ps1
+
+      - name: Commit badge updates
+        shell: powershell
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/badges/release.svg docs/badges/downloads.svg docs/badges/rust.svg docs/badges/license.svg
+          if (git diff --cached --quiet) {
+            Write-Host "Badges already up to date"
+            exit 0
+          }
+          git commit -m "chore: update self-hosted badges"
+          git push

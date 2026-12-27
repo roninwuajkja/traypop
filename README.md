@@ -5,10 +5,10 @@
   Move your pointer to a screen edge to open it. Move away to close it.</p>
 
   <a href="https://github.com/roninwuajkja/traypop/actions/workflows/ci.yml"><img src="https://github.com/roninwuajkja/traypop/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows CI"></a>
-  <a href="https://github.com/roninwuajkja/traypop/releases/latest"><img src="https://img.shields.io/github/v/release/roninwuajkja/traypop?color=21877b&amp;label=release" alt="Latest release"></a>
-  <a href="https://github.com/roninwuajkja/traypop/releases"><img src="https://img.shields.io/github/downloads/roninwuajkja/traypop/total?color=21877b" alt="Total downloads"></a>
-  <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.95%2B-b75229?logo=rust" alt="Rust 1.95 or newer"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-526577" alt="MIT license"></a>
+  <a href="https://github.com/roninwuajkja/traypop/releases/latest"><img src="docs/badges/release.svg" alt="Latest release"></a>
+  <a href="https://github.com/roninwuajkja/traypop/releases"><img src="docs/badges/downloads.svg" alt="Total downloads"></a>
+  <a href="Cargo.toml"><img src="docs/badges/rust.svg" alt="Rust 1.95 or newer"></a>
+  <a href="LICENSE"><img src="docs/badges/license.svg" alt="MIT license"></a>
   <a href="https://rustyard.store/apps/traypop/"><img src="https://rustyard.store/badge.svg" alt="Listed on Rustyard"></a>
 
   <p>
