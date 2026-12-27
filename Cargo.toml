@@ -1,6 +1,6 @@
 [package]
 name = "traypop"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Panel desplegable para Windows 11: zonas sensibles en los bordes que abren red, rendimiento, audio, reloj, multimedia y perfiles"
@@ -30,6 +30,7 @@ windows = { version = "0.101.0", default-features = false, features = [
     "Media_MediaProperties",
     "Win32_Devices_FunctionDiscovery",
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Media_Audio",
@@ -47,6 +48,7 @@ windows = { version = "0.101.0", default-features = false, features = [
     "Win32_System_Ole",
     "Win32_System_Performance",
     "Win32_System_ProcessStatus",
+    "Win32_System_Registry",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_Variant",

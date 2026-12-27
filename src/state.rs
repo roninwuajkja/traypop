@@ -77,11 +77,11 @@ pub enum NetworkKind {
 }
 
 impl NetworkKind {
-    pub fn label(self) -> &'static str {
+    pub fn label(self, lang: crate::i18n::Lang) -> &'static str {
         match self {
             Self::Ethernet => "Ethernet",
             Self::Wifi => "Wi-Fi",
-            Self::Other => "Red",
+            Self::Other => crate::i18n::tr(lang, "Red", "Other"),
         }
     }
 }

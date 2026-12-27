@@ -2,6 +2,7 @@
 
 use eframe::egui::{Align2, CornerRadius, Id, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
+use crate::i18n::{Lang, tr};
 use crate::state::{AudioDevice, AudioSnapshot};
 use crate::ui::icons;
 use crate::ui::panels::{self, section_label};
@@ -20,13 +21,18 @@ pub fn show(
     ui: &mut Ui,
     panel_rect: Rect,
     theme: &Theme,
+    lang: Lang,
     snapshot: &AudioSnapshot,
 ) -> (bool, MixerActions) {
     let mut actions = MixerActions::default();
     let subtitle = if snapshot.default_output_name.is_empty() {
         "Core Audio".to_owned()
     } else {
-        format!("Salida predeterminada: {}", snapshot.default_output_name)
+        format!(
+            "{}: {}",
+            tr(lang, "Salida predeterminada", "Default output"),
+            snapshot.default_output_name
+        )
     };
     let (close, content) = panels::shell(ui, panel_rect, theme, "Audio", &subtitle);
     let painter = ui.painter().clone();
@@ -50,7 +56,7 @@ pub fn show(
         painter.text(
             content.center(),
             Align2::CENTER_CENTER,
-            "Core Audio no disponible",
+            tr(lang, "Core Audio no disponible", "Core Audio unavailable"),
             font,
             theme.muted,
         );
@@ -60,7 +66,12 @@ pub fn show(
     let mut y = content.top();
 
     // --- Salida -------------------------------------------------------------
-    section_label(&painter, pos2(left, y + 7.0), theme, "SALIDA");
+    section_label(
+        &painter,
+        pos2(left, y + 7.0),
+        theme,
+        tr(lang, "SALIDA", "OUTPUT"),
+    );
     let default_out = snapshot.default_output_name.as_str();
     if !default_out.is_empty() {
         let sub = body_font((theme.label_size + 1.5).max(9.5));
@@ -78,6 +89,7 @@ pub fn show(
         ui,
         &painter,
         theme,
+        lang,
         content,
         &mut y,
         &snapshot.outputs,
@@ -88,7 +100,12 @@ pub fn show(
 
     // --- Entrada ------------------------------------------------------------
     y += 4.0;
-    section_label(&painter, pos2(left, y + 7.0), theme, "ENTRADA");
+    section_label(
+        &painter,
+        pos2(left, y + 7.0),
+        theme,
+        tr(lang, "ENTRADA", "INPUT"),
+    );
     if !snapshot.default_input_name.is_empty() {
         let sub = body_font((theme.label_size + 1.5).max(9.5));
         let shown = truncate_text(
@@ -106,7 +123,16 @@ pub fn show(
         );
     }
     y += 18.0;
-    if let Some(id) = device_chips(ui, &painter, theme, content, &mut y, &snapshot.inputs, "in") {
+    if let Some(id) = device_chips(
+        ui,
+        &painter,
+        theme,
+        lang,
+        content,
+        &mut y,
+        &snapshot.inputs,
+        "in",
+    ) {
         actions.set_input = Some(id);
     }
 
@@ -116,7 +142,7 @@ pub fn show(
         &painter,
         pos2(left, y + 7.0),
         theme,
-        "MEZCLADOR POR APLICACIÓN",
+        tr(lang, "MEZCLADOR POR APLICACIÓN", "PER-APP MIXER"),
     );
     y += 22.0;
 
@@ -126,7 +152,11 @@ pub fn show(
         painter.text(
             pos2(content.center().x, area_mid),
             Align2::CENTER_CENTER,
-            "Sin aplicaciones reproduciendo audio",
+            tr(
+                lang,
+                "Sin aplicaciones reproduciendo audio",
+                "No apps playing audio",
+            ),
             font,
             Theme::fade(theme.muted, 0.85),
         );
@@ -162,7 +192,7 @@ pub fn show(
                 theme.text,
             );
             let sub = if session.process_name.is_empty() {
-                "Aplicación"
+                tr(lang, "Aplicación", "App")
             } else {
                 session.process_name.as_str()
             };
@@ -216,10 +246,12 @@ pub fn show(
     (close, actions)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn device_chips(
     ui: &mut Ui,
     painter: &eframe::egui::Painter,
     theme: &Theme,
+    lang: Lang,
     content: Rect,
     y: &mut f32,
     devices: &[AudioDevice],
@@ -229,7 +261,7 @@ fn device_chips(
         painter.text(
             pos2(content.left() + 2.0, *y + 12.0),
             Align2::LEFT_CENTER,
-            "Sin dispositivos activos",
+            tr(lang, "Sin dispositivos activos", "No active devices"),
             body_font(10.5),
             Theme::fade(theme.muted, 0.75),
         );

@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
+use crate::i18n::{Lang, tr};
+
 /// Plantilla embebida: se usa como configuración por defecto y en el primer arranque.
 pub const DEFAULT_CONFIG_TOML: &str = include_str!("../config.example.toml");
 
@@ -14,6 +16,8 @@ pub const DEFAULT_CONFIG_TOML: &str = include_str!("../config.example.toml");
 pub struct Config {
     pub window: WindowConfig,
     pub theme: ThemeConfig,
+    /// Idioma de la interfaz y otras preferencias de la app.
+    pub ui: UiConfig,
     pub modules: ModulesConfig,
     pub clock: ClockConfig,
     pub volume: VolumeConfig,
@@ -240,14 +244,14 @@ impl ModuleKind {
         }
     }
 
-    pub const fn label(self) -> &'static str {
+    pub const fn label(self, lang: Lang) -> &'static str {
         match self {
-            Self::Network => "Red",
-            Self::Telemetry => "Rendimiento",
+            Self::Network => tr(lang, "Red", "Network"),
+            Self::Telemetry => tr(lang, "Rendimiento", "Performance"),
             Self::Audio => "Audio",
-            Self::Clock => "Reloj y fecha",
-            Self::Media => "Multimedia",
-            Self::Profiles => "Perfiles",
+            Self::Clock => tr(lang, "Reloj y fecha", "Clock & date"),
+            Self::Media => tr(lang, "Multimedia", "Media"),
+            Self::Profiles => tr(lang, "Perfiles", "Profiles"),
         }
     }
 
@@ -556,14 +560,14 @@ impl HotZone {
         }
     }
 
-    pub const fn label(self) -> &'static str {
+    pub const fn label(self, lang: Lang) -> &'static str {
         match self {
-            Self::TopLeft => "Superior izq.",
-            Self::TopRight => "Superior der.",
-            Self::LeftTop => "Izquierda arriba",
-            Self::LeftBottom => "Izquierda abajo",
-            Self::RightTop => "Derecha arriba",
-            Self::RightBottom => "Derecha abajo",
+            Self::TopLeft => tr(lang, "Superior izq.", "Top left"),
+            Self::TopRight => tr(lang, "Superior der.", "Top right"),
+            Self::LeftTop => tr(lang, "Izquierda arriba", "Left top"),
+            Self::LeftBottom => tr(lang, "Izquierda abajo", "Left bottom"),
+            Self::RightTop => tr(lang, "Derecha arriba", "Right top"),
+            Self::RightBottom => tr(lang, "Derecha abajo", "Right bottom"),
         }
     }
 }
@@ -614,11 +618,11 @@ impl AnimationStyle {
         }
     }
 
-    pub const fn label(self) -> &'static str {
+    pub const fn label(self, lang: Lang) -> &'static str {
         match self {
-            Self::Slide => "Deslizar",
-            Self::Fade => "Fundido",
-            Self::SlideFade => "Deslizar + fundido",
+            Self::Slide => tr(lang, "Deslizar", "Slide"),
+            Self::Fade => tr(lang, "Fundido", "Fade"),
+            Self::SlideFade => tr(lang, "Deslizar + fundido", "Slide + fade"),
         }
     }
 
@@ -658,12 +662,12 @@ impl Easing {
         }
     }
 
-    pub const fn label(self) -> &'static str {
+    pub const fn label(self, lang: Lang) -> &'static str {
         match self {
-            Self::Linear => "Lineal",
-            Self::EaseOutCubic => "Suave",
-            Self::EaseInOutCubic => "Armónico",
-            Self::EaseOutBack => "Rebote",
+            Self::Linear => tr(lang, "Lineal", "Linear"),
+            Self::EaseOutCubic => tr(lang, "Suave", "Smooth"),
+            Self::EaseInOutCubic => tr(lang, "Armónico", "Harmonic"),
+            Self::EaseOutBack => tr(lang, "Rebote", "Bounce"),
         }
     }
 }
@@ -695,6 +699,8 @@ pub struct DrawerConfig {
     pub width: f32,
     /// Separación lógica con los bordes del área de trabajo.
     pub margin: f32,
+    /// Si es true, el panel queda anclado y no se cierra solo al salir el ratón.
+    pub pinned: bool,
 }
 
 impl Default for DrawerConfig {
@@ -702,8 +708,54 @@ impl Default for DrawerConfig {
         Self {
             width: 420.0,
             margin: 12.0,
+            pinned: false,
         }
     }
+}
+
+/// Idioma de la interfaz: `auto` sigue el idioma de pantalla de Windows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UiLanguage {
+    #[default]
+    Auto,
+    Es,
+    En,
+}
+
+impl UiLanguage {
+    pub const ALL: [UiLanguage; 3] = [Self::Auto, Self::Es, Self::En];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Es => "es",
+            Self::En => "en",
+        }
+    }
+
+    pub const fn label(self, lang: Lang) -> &'static str {
+        match self {
+            Self::Auto => tr(lang, "Automático (Windows)", "Auto (Windows)"),
+            Self::Es => "Español",
+            Self::En => "English",
+        }
+    }
+
+    /// Idioma efectivo de la interfaz dado el idioma de pantalla del sistema.
+    pub const fn resolve(self, system: Lang) -> Lang {
+        match self {
+            Self::Auto => system,
+            Self::Es => Lang::Es,
+            Self::En => Lang::En,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct UiConfig {
+    pub language: UiLanguage,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -785,6 +837,7 @@ pub fn ui_overrides_path(config_path: &Path) -> PathBuf {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct UiOverrides {
+    ui: Option<UiConfig>,
     hotzones: Option<HotZonesConfig>,
     animation: Option<AnimationConfig>,
     drawer: Option<DrawerConfig>,
@@ -802,6 +855,9 @@ pub fn apply_ui_overrides(config: &mut Config, config_path: &Path) -> Result<(),
     // Se valida sobre una copia: si el sidecar es inválido, la configuración base
     // queda intacta y la app puede seguir funcionando con aviso.
     let mut merged = config.clone();
+    if let Some(ui) = overrides.ui {
+        merged.ui = ui;
+    }
     if let Some(hotzones) = overrides.hotzones {
         merged.hotzones = hotzones;
     }
@@ -856,6 +912,10 @@ pub fn save_ui_overrides(config_path: &Path, config: &Config) -> Result<(), Stri
     out.push_str("\n[drawer]\n");
     let _ = writeln!(&mut out, "width = {:.2}", config.drawer.width);
     let _ = writeln!(&mut out, "margin = {:.2}", config.drawer.margin);
+    let _ = writeln!(&mut out, "pinned = {}", config.drawer.pinned);
+
+    out.push_str("\n[ui]\n");
+    let _ = writeln!(&mut out, "language = \"{}\"", config.ui.language.key());
 
     let order: Vec<String> = config
         .modules
@@ -1061,6 +1121,27 @@ refresh_hz = 60
         assert_eq!(cfg.animation.easing, Easing::EaseInOutCubic);
     }
 
+    #[test]
+    fn ui_language_resolution_and_defaults() {
+        let cfg = Config::from_toml(DEFAULT_CONFIG_TOML).unwrap();
+        assert_eq!(cfg.ui.language, UiLanguage::Auto);
+        assert!(!cfg.drawer.pinned);
+        assert_eq!(UiLanguage::Auto.resolve(Lang::Es), Lang::Es);
+        assert_eq!(UiLanguage::Auto.resolve(Lang::En), Lang::En);
+        assert_eq!(UiLanguage::En.resolve(Lang::Es), Lang::En);
+        assert_eq!(UiLanguage::Es.resolve(Lang::En), Lang::Es);
+        let forced =
+            Config::from_toml("[ui]\nlanguage = \"en\"\n[drawer]\npinned = true\n").unwrap();
+        assert_eq!(forced.ui.language, UiLanguage::En);
+        assert!(forced.drawer.pinned);
+        assert!(Config::from_toml("[ui]\nlanguage = \"fr\"\n").is_err());
+        // Etiquetas traducidas de zonas y módulos
+        assert_eq!(HotZone::TopLeft.label(Lang::Es), "Superior izq.");
+        assert_eq!(HotZone::TopLeft.label(Lang::En), "Top left");
+        assert_eq!(ModuleKind::Telemetry.label(Lang::En), "Performance");
+        assert_eq!(AnimationStyle::SlideFade.label(Lang::En), "Slide + fade");
+    }
+
     fn temp_case_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("traypop-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1082,11 +1163,16 @@ refresh_hz = 60
         base.animation.duration_ms = 350;
         base.animation.style = AnimationStyle::Fade;
         base.animation.easing = Easing::EaseOutBack;
+        base.drawer.pinned = true;
+        base.ui.language = UiLanguage::En;
         base.modules.order = vec!["clock".to_owned(), "audio".to_owned()];
         save_ui_overrides(&main, &base).unwrap();
         assert_eq!(ui_overrides_path(&main), dir.join("config.ui.toml"));
         // El TOML principal no se toca.
         assert_eq!(std::fs::read_to_string(&main).unwrap(), DEFAULT_CONFIG_TOML);
+        let sidecar = std::fs::read_to_string(ui_overrides_path(&main)).unwrap();
+        assert!(sidecar.contains("pinned = true"));
+        assert!(sidecar.contains("language = \"en\""));
 
         let loaded = load_existing(&main).unwrap();
         assert!(!loaded.hotzones.enabled);
@@ -1098,6 +1184,8 @@ refresh_hz = 60
         assert_eq!(loaded.animation.duration_ms, 350);
         assert_eq!(loaded.animation.style, AnimationStyle::Fade);
         assert_eq!(loaded.animation.easing, Easing::EaseOutBack);
+        assert!(loaded.drawer.pinned);
+        assert_eq!(loaded.ui.language, UiLanguage::En);
         assert_eq!(
             loaded.effective_modules(),
             vec![ModuleKind::Clock, ModuleKind::Audio]

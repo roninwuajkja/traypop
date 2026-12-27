@@ -3,6 +3,7 @@
 mod app;
 mod config;
 mod config_watcher;
+mod i18n;
 mod platform;
 mod state;
 mod ui;
@@ -162,20 +163,23 @@ fn parse_cli() -> Result<Cli, String> {
 
 fn print_help() {
     println!(
-        "{APP_NAME} — panel desplegable en los bordes de Windows 11: red, rendimiento, audio,\n\
-         reloj, multimedia y perfiles; con barra clásica opcional (hotzones.enabled = false)\n\n\
-         USO:\n    traypop [--config <ruta>]\n\n\
-         OPCIONES:\n    -c, --config <ruta>   Archivo TOML (por defecto %APPDATA%\\traypop\\config.toml)\n    \
-         -h, --help            Muestra esta ayuda\n    \
-         -V, --version         Muestra la versión y sale\n\n\
-         INTERACCIÓN:\n    \
-         Zonas sensibles            Pasa el ratón por el borde (superior, izquierdo o derecho)\n    \
-                                    y el panel se abre junto a esa zona; al salir se cierra\n    \
-         Rueda sobre el volumen     Subir/bajar 2 % por muesca\n    \
-         Clic medio en volumen     Silenciar / reactivar\n    \
-         Clic derecho               Menú (recargar, configurar panel, abrir config.toml, salir)\n    \
-         Rueda dentro del panel     Desplazar las boxs si no caben\n\n\
-         Con hotzones.enabled = false se usa la barra clásica siempre visible."
+        "{APP_NAME} {} — slide-out panel for the edges of Windows 11: network, performance,\n\
+         audio, clock, media and profiles; optional classic bar mode (hotzones.enabled = false)\n\n\
+         USAGE:\n    traypop [OPTIONS]\n\n\
+         OPTIONS:\n    -c, --config <path>   TOML config file (default %APPDATA%\\traypop\\config.toml)\n    \
+         -h, --help            Show this help and exit\n    \
+         -V, --version         Show the version and exit\n\n\
+         USING IT:\n    \
+         Hot zones                 Move the mouse to the top, left or right screen edge; the\n    \
+                                   panel opens next to that edge and closes when you leave\n    \
+         Pin button in the header  Keep the panel open even when the mouse leaves\n    \
+         Mouse wheel over volume   Volume ±2% per notch\n    \
+         Middle click on volume    Toggle mute\n    \
+         Right click               Menu: reload config, configure panel, open config.toml, quit\n    \
+         Mouse wheel inside panel  Scroll the boxes when they do not fit\n\n\
+         Settings live in the config file (hot reload), in the in-app Settings screen\n\
+         and in Windows' display language (Spanish/English).",
+        env!("CARGO_PKG_VERSION")
     );
 }
 

@@ -4,12 +4,13 @@ use chrono::{DateTime, Datelike, Local};
 use eframe::egui::{Align2, CornerRadius, Id, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use crate::config::{Config, ModuleKind, ProfileConfig, TelemetryConfig};
+use crate::i18n::{Lang, tr};
 use crate::state::{AudioSnapshot, MediaSnapshot, NetworkKind, NetworkSnapshot, TelemetrySnapshot};
 use crate::ui::icons;
 use crate::ui::theme::{Theme, body_font, display_font};
 use crate::ui::widgets::{self, BtnKind, draw_bar, format_speed, truncate_text};
 
-const WEEKDAYS_LONG: [&str; 7] = [
+const WEEKDAYS_LONG_ES: [&str; 7] = [
     "Lunes",
     "Martes",
     "Miércoles",
@@ -18,7 +19,16 @@ const WEEKDAYS_LONG: [&str; 7] = [
     "Sábado",
     "Domingo",
 ];
-const MONTHS_LONG: [&str; 12] = [
+const WEEKDAYS_LONG_EN: [&str; 7] = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+];
+const MONTHS_ES: [&str; 12] = [
     "enero",
     "febrero",
     "marzo",
@@ -32,6 +42,20 @@ const MONTHS_LONG: [&str; 12] = [
     "noviembre",
     "diciembre",
 ];
+const MONTHS_EN: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
 
 pub struct DrawerData<'a> {
     pub audio: &'a AudioSnapshot,
@@ -44,19 +68,23 @@ pub struct DrawerData<'a> {
 pub struct HeaderActions {
     pub close: bool,
     pub settings: bool,
+    pub pin: bool,
     pub back: bool,
     pub content: Rect,
 }
 
-/// Cabecera del drawer con botones cerrar / ajustes / volver y separador.
+/// Cabecera del drawer con botones cerrar / ajustes / pin / volver y separador.
+#[allow(clippy::too_many_arguments)]
 pub fn shell(
     ui: &mut Ui,
     full_rect: Rect,
     theme: &Theme,
+    lang: Lang,
     title: &str,
     subtitle: &str,
     show_settings: bool,
     show_back: bool,
+    pinned: bool,
 ) -> HeaderActions {
     let left = full_rect.left() + 14.0;
     let right = full_rect.right() - 14.0;
@@ -73,6 +101,7 @@ pub fn shell(
     );
     if !subtitle.is_empty() {
         let sub_font = body_font(10.0);
+        let buttons_w = if show_settings { 132.0 } else { 80.0 };
         painter.text(
             pos2(left, top + 28.0),
             Align2::LEFT_CENTER,
@@ -80,7 +109,7 @@ pub fn shell(
                 &painter,
                 subtitle,
                 sub_font.clone(),
-                (right - left - 90.0).max(60.0),
+                (right - left - buttons_w).max(60.0),
             ),
             sub_font,
             Theme::fade(theme.muted, 0.95),
@@ -90,6 +119,7 @@ pub fn shell(
     let mut actions = HeaderActions {
         close: false,
         settings: false,
+        pin: false,
         back: false,
         content: Rect::from_min_size(pos2(0.0, 0.0), vec2(0.0, 0.0)),
     };
@@ -123,10 +153,51 @@ pub fn shell(
         );
         actions.settings = response.clicked();
         next_right -= 32.0;
+
+        // Pin: mantiene el panel abierto aunque el ratón salga.
+        let pin_rect =
+            Rect::from_center_size(pos2(next_right - 13.0, top + 13.0), vec2(26.0, 26.0));
+        let response = widgets::button(ui, "drawer-pin", pin_rect, "", theme, BtnKind::Ghost);
+        let hovered = ui.input(|i| i.pointer.hover_pos().is_some_and(|p| pin_rect.contains(p)));
+        if pinned {
+            ui.painter().rect_filled(
+                pin_rect,
+                CornerRadius::same(8),
+                Theme::fade(theme.accent, 0.16),
+            );
+        } else if hovered {
+            ui.painter().rect_filled(
+                pin_rect,
+                CornerRadius::same(8),
+                Theme::with_alpha(theme.text, 0.08),
+            );
+        }
+        icons::pin(
+            ui.painter(),
+            pin_rect.center(),
+            13.5,
+            pinned,
+            if pinned {
+                theme.accent
+            } else if hovered {
+                theme.text
+            } else {
+                theme.muted
+            },
+        );
+        actions.pin = response.clicked();
+        next_right -= 32.0;
     }
     if show_back {
         let rect = Rect::from_min_size(pos2(next_right - 58.0, top + 1.0), vec2(58.0, 24.0));
-        let response = widgets::button(ui, "drawer-back", rect, "Volver", theme, BtnKind::Chip);
+        let response = widgets::button(
+            ui,
+            "drawer-back",
+            rect,
+            tr(lang, "Volver", "Back"),
+            theme,
+            BtnKind::Chip,
+        );
         actions.back = response.clicked();
     }
 
@@ -190,10 +261,12 @@ pub struct DashboardActions {
     pub content_height: f32,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn show_dashboard(
     ui: &mut Ui,
     content_rect: Rect,
     theme: &Theme,
+    lang: Lang,
     cfg: &Config,
     data: &DrawerData<'_>,
     scroll: f32,
@@ -209,7 +282,11 @@ pub fn show_dashboard(
         painter.text(
             content_rect.center(),
             Align2::CENTER_CENTER,
-            "No hay boxs activas. Abre Ajustes para añadirlas.",
+            tr(
+                lang,
+                "No hay boxs activas. Abre Ajustes para añadirlas.",
+                "No active boxes. Open Settings to add some.",
+            ),
             body_font(11.5),
             Theme::fade(theme.muted, 0.9),
         );
@@ -224,19 +301,22 @@ pub fn show_dashboard(
         if rect.bottom() >= content_rect.top() - 1.0 && rect.top() <= content_rect.bottom() + 1.0 {
             match module {
                 ModuleKind::Network => {
-                    box_network(ui, &painter, rect, theme, data.network, &mut actions)
+                    box_network(ui, &painter, rect, theme, lang, data.network, &mut actions)
                 }
                 ModuleKind::Telemetry => {
-                    box_telemetry(&painter, rect, theme, &cfg.telemetry, data.telemetry)
+                    box_telemetry(&painter, rect, theme, lang, &cfg.telemetry, data.telemetry)
                 }
                 ModuleKind::Audio => box_audio(ui, &painter, rect, theme, data.audio, &mut actions),
-                ModuleKind::Clock => box_clock(&painter, rect, theme, cfg, &now),
-                ModuleKind::Media => box_media(ui, &painter, rect, theme, data.media, &mut actions),
+                ModuleKind::Clock => box_clock(&painter, rect, theme, lang, cfg, &now),
+                ModuleKind::Media => {
+                    box_media(ui, &painter, rect, theme, lang, data.media, &mut actions)
+                }
                 ModuleKind::Profiles => box_profiles(
                     ui,
                     &painter,
                     rect,
                     theme,
+                    lang,
                     &cfg.profiles,
                     active_profile,
                     &mut actions,
@@ -321,6 +401,7 @@ fn box_network(
     painter: &eframe::egui::Painter,
     rect: Rect,
     theme: &Theme,
+    lang: Lang,
     snapshot: &NetworkSnapshot,
     actions: &mut DashboardActions,
 ) {
@@ -328,16 +409,22 @@ fn box_network(
     let right = match primary {
         Some(adapter) => match adapter.kind {
             NetworkKind::Wifi => format!("Wi-Fi {}%", adapter.signal.unwrap_or(0)),
-            kind => kind.label().to_owned(),
+            kind => kind.label(lang).to_owned(),
         },
-        None => "Sin conexión".to_owned(),
+        None => tr(lang, "Sin conexión", "No connection").to_owned(),
     };
-    let inner = draw_box(painter, rect, theme, "RED", Some(&right));
+    let inner = draw_box(
+        painter,
+        rect,
+        theme,
+        tr(lang, "RED", "NETWORK"),
+        Some(&right),
+    );
     if !snapshot.available {
         painter.text(
             inner.center(),
             Align2::CENTER_CENTER,
-            "Sin conexión activa",
+            tr(lang, "Sin conexión activa", "No active connection"),
             body_font(11.5),
             Theme::fade(theme.muted, 0.85),
         );
@@ -366,7 +453,10 @@ fn box_network(
         );
         let ip_text = adapter.ipv4.as_deref().unwrap_or("—");
         let gw_text = adapter.gateway.as_deref().unwrap_or("—");
-        let details = format!("IP {ip_text}   ·   Puerta {gw_text}");
+        let details = format!(
+            "IP {ip_text}   ·   {} {gw_text}",
+            tr(lang, "Puerta", "Gateway")
+        );
         painter.text(
             pos2(inner.left(), inner.top() + 51.0),
             Align2::LEFT_CENTER,
@@ -383,7 +473,7 @@ fn box_network(
                 ui,
                 ("drawer-copy-ip", adapter.if_index),
                 copy_rect,
-                "Copiar IP",
+                tr(lang, "Copiar IP", "Copy IP"),
                 theme,
                 BtnKind::Primary,
             )
@@ -399,10 +489,17 @@ fn box_telemetry(
     painter: &eframe::egui::Painter,
     rect: Rect,
     theme: &Theme,
+    lang: Lang,
     cfg: &TelemetryConfig,
     snapshot: &TelemetrySnapshot,
 ) {
-    let inner = draw_box(painter, rect, theme, "RENDIMIENTO", None);
+    let inner = draw_box(
+        painter,
+        rect,
+        theme,
+        tr(lang, "RENDIMIENTO", "PERFORMANCE"),
+        None,
+    );
     let metrics: Vec<&str> = cfg.metrics.iter().map(String::as_str).take(4).collect();
     if metrics.is_empty() {
         return;
@@ -581,10 +678,11 @@ fn box_clock(
     painter: &eframe::egui::Painter,
     rect: Rect,
     theme: &Theme,
+    lang: Lang,
     cfg: &Config,
     now: &DateTime<Local>,
 ) {
-    let inner = draw_box(painter, rect, theme, "RELOJ", None);
+    let inner = draw_box(painter, rect, theme, tr(lang, "RELOJ", "CLOCK"), None);
     let time = now.format(&cfg.clock.format).to_string();
     painter.text(
         pos2(inner.left(), inner.top() + 20.0),
@@ -597,11 +695,16 @@ fn box_clock(
     painter.text(
         pos2(inner.left(), inner.top() + 48.0),
         Align2::LEFT_CENTER,
-        format!("Semana {}", now.iso_week().week()),
+        format!("{} {}", tr(lang, "Semana", "Week"), now.iso_week().week()),
         body_font((theme.label_size + 1.5).max(9.5)),
         Theme::fade(theme.muted, 0.9),
     );
-    let weekday = WEEKDAYS_LONG[now.weekday().num_days_from_monday() as usize];
+    let day_index = now.weekday().num_days_from_monday() as usize;
+    let month_index = now.month0() as usize;
+    let weekday = match lang {
+        Lang::Es => WEEKDAYS_LONG_ES[day_index],
+        Lang::En => WEEKDAYS_LONG_EN[day_index],
+    };
     painter.text(
         pos2(inner.right(), inner.top() + 15.0),
         Align2::RIGHT_CENTER,
@@ -609,12 +712,15 @@ fn box_clock(
         display_font(14.0),
         theme.text,
     );
-    let long_date = format!(
-        "{} de {} de {}",
-        now.day(),
-        MONTHS_LONG[now.month0() as usize],
-        now.year()
-    );
+    let long_date = match lang {
+        Lang::Es => format!(
+            "{} de {} de {}",
+            now.day(),
+            MONTHS_ES[month_index],
+            now.year()
+        ),
+        Lang::En => format!("{} {}, {}", MONTHS_EN[month_index], now.day(), now.year()),
+    };
     let small = body_font((theme.label_size + 1.5).max(9.5));
     painter.text(
         pos2(inner.right(), inner.top() + 34.0),
@@ -638,19 +744,26 @@ fn box_media(
     painter: &eframe::egui::Painter,
     rect: Rect,
     theme: &Theme,
+    lang: Lang,
     snapshot: &MediaSnapshot,
     actions: &mut DashboardActions,
 ) {
     let source = if snapshot.source_app.is_empty() {
         if snapshot.playing {
-            "Reproduciendo"
+            tr(lang, "Reproduciendo", "Playing")
         } else {
-            "En pausa"
+            tr(lang, "En pausa", "Paused")
         }
     } else {
         snapshot.source_app.as_str()
     };
-    let inner = draw_box(painter, rect, theme, "MULTIMEDIA", Some(source));
+    let inner = draw_box(
+        painter,
+        rect,
+        theme,
+        tr(lang, "MULTIMEDIA", "MEDIA"),
+        Some(source),
+    );
     let text_w = (inner.width() - 108.0).max(60.0);
     painter.text(
         pos2(inner.left(), inner.top() + 14.0),
@@ -660,7 +773,7 @@ fn box_media(
         theme.text,
     );
     let artist = if snapshot.artist.is_empty() {
-        "Artista desconocido"
+        tr(lang, "Artista desconocido", "Unknown artist")
     } else {
         snapshot.artist.as_str()
     };
@@ -794,16 +907,18 @@ fn drawer_circle_button(
     enabled && response.clicked()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn box_profiles(
     ui: &mut Ui,
     painter: &eframe::egui::Painter,
     rect: Rect,
     theme: &Theme,
+    lang: Lang,
     profiles: &[ProfileConfig],
     active: Option<usize>,
     actions: &mut DashboardActions,
 ) {
-    let inner = draw_box(painter, rect, theme, "PERFILES", None);
+    let inner = draw_box(painter, rect, theme, tr(lang, "PERFILES", "PROFILES"), None);
     let max_rows = ((inner.height() + 5.0) / 30.0).floor().max(0.0) as usize;
     let mut y = inner.top();
     for (index, profile) in profiles.iter().enumerate().take(max_rows.min(3)) {

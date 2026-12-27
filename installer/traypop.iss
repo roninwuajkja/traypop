@@ -1,12 +1,12 @@
-; Instalador de traypop para Windows 11 (Inno Setup 6).
+; traypop installer for Windows 11 (Inno Setup 6).
 ;
-; Construir desde la raíz del repositorio tras `cargo build --release`:
-;   ISCC.exe /DAppVersion=0.1.0 installer\traypop.iss
-; o usar scripts\build-installer.ps1 (lee la versión de Cargo.toml, compila y
-; genera el SHA-256 en dist\).
+; Build from the repository root after `cargo build --release`:
+;   ISCC.exe /DAppVersion=0.2.0 installer\traypop.iss
+; or run scripts\build-installer.ps1 (reads the version from Cargo.toml, builds
+; the release, creates the installer + portable ZIP and their SHA-256 in dist\).
 
 #ifndef AppVersion
-  #define AppVersion "0.1.1"
+  #define AppVersion "0.2.0"
 #endif
 #define AppName "traypop"
 #define AppExe "traypop.exe"
@@ -14,7 +14,7 @@
 #define AppUrl "https://github.com/roninwuajkja/traypop"
 
 [Setup]
-; AppId fijo: permite actualizar o desinstalar la misma instalación entre versiones.
+; Fixed AppId: lets newer versions upgrade or uninstall the same installation.
 AppId={{7B2E4C9A-5D31-4F0E-9A6C-2E8D1F3B6A57}
 AppName={#AppName}
 AppVersion={#AppVersion}
@@ -28,8 +28,8 @@ VersionInfoProductName={#AppName}
 VersionInfoDescription={#AppName} installer
 DefaultDirName={autopf}\{#AppName}
 DisableProgramGroupPage=yes
-; Instalación por usuario (sin UAC): %LOCALAPPDATA%\Programs\traypop, acceso directo
-; en el menú Inicio del usuario y entrada en Aplicaciones instaladas.
+; Per-user install (no UAC): %LOCALAPPDATA%\Programs\traypop, Start Menu shortcut
+; for the current user and an entry in Apps & Features.
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -47,13 +47,22 @@ WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
 SetupLogging=yes
+ShowLanguageDialog=auto
 
 [Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 
+[CustomMessages]
+english.ShortcutsGroup=Shortcuts:
+english.DesktopIcon=Create a desktop shortcut
+english.LaunchApp=Launch traypop
+spanish.ShortcutsGroup=Accesos directos:
+spanish.DesktopIcon=Crear un acceso directo en el escritorio
+spanish.LaunchApp=Iniciar traypop
+
 [Tasks]
-Name: "startup"; Description: "Iniciar traypop al iniciar sesión"; GroupDescription: "Inicio automático:"; Flags: unchecked
-Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; GroupDescription: "Accesos directos:"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:ShortcutsGroup}"; Flags: unchecked
 
 [Files]
 Source: "..\target\release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
@@ -63,13 +72,16 @@ Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LEEME.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{userprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Comment: "Panel desplegable para los bordes de Windows 11"
-Name: "{userstartup}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: startup
+Name: "{userprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Comment: "Slide-out panel for the edges of Windows 11"
 Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "Iniciar {#AppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+; Autostart is toggled in the app's Settings (HKCU\...\Run\traypop); remove it on uninstall.
+Filename: "{cmd}"; Parameters: "/C reg delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Run"" /v traypop /f >nul 2>&1"; Flags: runhidden; RunOnceId: "RemoveTraypopAutostart"
 
 [UninstallDelete]
-; La configuración de usuario vive en %APPDATA%\traypop; se borra al desinstalar.
+; User settings live in %APPDATA%\traypop; removed on uninstall.
 Type: filesandordirs; Name: "{userappdata}\traypop"

@@ -3,15 +3,18 @@
 use eframe::egui::{Align2, Id, Rect, Sense, Ui, pos2};
 
 use crate::config::ProfileConfig;
+use crate::i18n::{Lang, tr};
 use crate::ui::icons;
 use crate::ui::theme::{Theme, body_font, display_font};
 use crate::ui::widgets::truncate_text;
 
+#[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
     rect: Rect,
     panel_radius: f32,
     theme: &Theme,
+    lang: Lang,
     profiles: &[ProfileConfig],
     active: Option<usize>,
 ) -> bool {
@@ -49,10 +52,15 @@ pub fn show(
     let active_index = active.filter(|index| *index < profiles.len());
     let name = active_index
         .map(|index| profiles[index].name.as_str())
-        .unwrap_or("Perfiles");
+        .unwrap_or_else(|| tr(lang, "Perfiles", "Profiles"));
     let sub = match active_index {
-        Some(index) => format!("Perfil {}/{}", index + 1, profiles.len()),
-        None => format!("{} presets", profiles.len()),
+        Some(index) => format!(
+            "{} {}/{}",
+            tr(lang, "Perfil", "Profile"),
+            index + 1,
+            profiles.len()
+        ),
+        None => format!("{} {}", profiles.len(), tr(lang, "presets", "presets")),
     };
     let title_font = display_font(if compact { 11.0 } else { 12.0 });
     let sub_font = body_font((theme.label_size + 1.0).clamp(8.5, 11.0));

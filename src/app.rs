@@ -13,6 +13,7 @@ use eframe::egui::{
 use crate::APP_NAME;
 use crate::config::{self, Config, Easing, HotZone, InitialConfig, ModuleKind};
 use crate::config_watcher::{self, ConfigWatcher};
+use crate::i18n::{Lang, tr};
 use crate::platform::audio::{AudioCommand, AudioService};
 use crate::platform::hotzones::{self, HotZoneService};
 use crate::platform::media::{MediaCommand, MediaService};
@@ -20,7 +21,7 @@ use crate::platform::network::{NetworkCommand, NetworkService};
 use crate::platform::telemetry::{TelemetryCommand, TelemetryService};
 use crate::platform::tray::{self, TrayController};
 use crate::platform::win32::{self, AcrylicBackdrop, DrawerCorner, MenuAction, Placement};
-use crate::platform::{clipboard, display, foreground};
+use crate::platform::{autostart, clipboard, display, foreground, locale};
 use crate::state::{AudioFlow, AudioSnapshot, MediaSnapshot, NetworkSnapshot, TelemetrySnapshot};
 use crate::ui::modules::{
     clock, media as media_module, network as network_module, profiles as profiles_module,
@@ -83,6 +84,8 @@ struct DrawerSession {
     content_height: f32,
     max_scroll: f32,
     opacity: f32,
+    /// Último rectángulo aplicado a la ventana (evita SetWindowPos redundantes).
+    applied: Option<Placement>,
     last_frame: Instant,
 }
 
@@ -163,6 +166,11 @@ fn drawer_wheel_notches(ui: &egui::Ui) -> f32 {
 pub struct TraypopApp {
     config: Config,
     theme: Theme,
+    /// Idioma efectivo de la interfaz y el que usa Windows (para `language = "auto"`).
+    lang: Lang,
+    system_lang: Lang,
+    /// Estado real del inicio automático con Windows (`HKCU\...\Run`).
+    autostart: bool,
     config_path: PathBuf,
     hwnd: windows::Win32::Foundation::HWND,
     paused: Arc<AtomicBool>,
@@ -226,6 +234,9 @@ impl TraypopApp {
             config.theme.font_display.clone(),
         );
         let theme = Theme::from_config(&config.theme);
+        let system_lang = locale::cached_system_language();
+        let lang = config.ui.language.resolve(system_lang);
+        let autostart = autostart::is_enabled();
 
         let paused = Arc::new(AtomicBool::new(false));
         let audio = AudioService::spawn(
@@ -301,6 +312,9 @@ impl TraypopApp {
         Ok(Self {
             config,
             theme,
+            lang,
+            system_lang,
+            autostart,
             config_path,
             hwnd,
             paused,
@@ -424,6 +438,8 @@ impl TraypopApp {
         let no_activate = new_config.window.no_activate;
         let hotzones_cfg = new_config.hotzones.clone();
         self.config = new_config;
+        self.lang = self.config.ui.language.resolve(self.system_lang);
+        self.autostart = autostart::is_enabled();
         if let Some(index) = self.profile_index
             && index >= self.config.profiles.len()
         {
@@ -565,6 +581,7 @@ impl TraypopApp {
             content_height: 0.0,
             max_scroll: 0.0,
             opacity: 1.0,
+            applied: None,
             last_frame: now,
         });
         self.refresh_dashboard_services();
@@ -617,7 +634,7 @@ impl TraypopApp {
         let dt = now
             .saturating_duration_since(session.last_frame)
             .as_secs_f32()
-            .clamp(0.0, 0.1);
+            .clamp(0.0, 0.25);
         session.last_frame = now;
         let delta = if animated { dt / duration } else { 1.0 };
         if session.closing {
@@ -652,7 +669,7 @@ impl TraypopApp {
                     drawer::dashboard_modules(&self.config, self.media_snapshot.available);
                 56.0 + drawer::dashboard_content_height(&modules, &self.config) + 10.0
             }
-            DrawerScreen::Settings => 820.0,
+            DrawerScreen::Settings => 940.0,
         };
         let max_height = win32::max_drawer_height_points(self.hwnd, self.config.drawer.margin);
         let height = desired_height.min(max_height).max(160.0).min(max_height);
@@ -693,10 +710,12 @@ impl TraypopApp {
             }
         }
 
-        if progress > 0.0001
-            && let Err(err) = win32::apply_placement(self.hwnd, &placement, true)
-        {
-            self.status_error = Some(format!("No se pudo colocar el panel: {err}"));
+        if progress > 0.0001 && session.applied != Some(placement) {
+            if let Err(err) = win32::apply_placement(self.hwnd, &placement, true) {
+                self.status_error = Some(format!("No se pudo colocar el panel: {err}"));
+            } else {
+                session.applied = Some(placement);
+            }
         }
         session.opacity = if animated && style.uses_fade() {
             eased.clamp(0.0, 1.0)
@@ -719,10 +738,11 @@ impl TraypopApp {
             self.backdrop.hide();
         }
 
-        // Autocierre: sólo para aperturas provocadas por una zona, en el dashboard y
-        // una vez terminada la animación de apertura.
+        // Autocierre: sólo para aperturas provocadas por una zona, en el dashboard, sin
+        // el pin activo y una vez terminada la animación de apertura.
         let auto_close = session.source == DrawerSource::HotZone
             && session.screen == DrawerScreen::Dashboard
+            && !self.config.drawer.pinned
             && self.config.hotzones.enabled
             && !self.game_hidden;
         if session.closing && !session.explicit_close && auto_close {
@@ -762,8 +782,9 @@ impl TraypopApp {
 
         self.drawer = Some(session);
         if session.closing || progress < 0.999 {
-            // Animación en curso: ~60 fps mientras dura.
-            ctx.request_repaint_after(Duration::from_millis(16));
+            // Animación en curso: repintado continuo; el vsync de OpenGL marca el ritmo
+            // (sin temporizador de 16 ms, que descuadra frames en pantallas de 60/144/360 Hz).
+            ctx.request_repaint();
         } else if auto_close && let Some(start) = session.left_since {
             // Despertar justo al vencer el retardo de autocierre (sin sondear a 25 fps).
             let elapsed = now.saturating_duration_since(start);
@@ -813,6 +834,28 @@ impl TraypopApp {
         let mut persist = false;
         let mut hotzones_changed = false;
         let mut order_changed = false;
+
+        if let Some(language) = actions.set_language
+            && language != self.config.ui.language
+        {
+            self.config.ui.language = language;
+            self.lang = language.resolve(self.system_lang);
+            persist = true;
+        }
+        if actions.toggle_autostart {
+            let target = !self.autostart;
+            match autostart::set_enabled(target) {
+                Ok(()) => {
+                    self.autostart = autostart::is_enabled();
+                    if self.autostart != target {
+                        self.status_error =
+                            Some("Autostart: the registry entry did not stick".to_owned());
+                    }
+                }
+                Err(err) => self.status_error = Some(format!("Autostart: {err}")),
+            }
+            ctx.request_repaint();
+        }
 
         if actions.toggle_hotzones {
             let enabling = !self.config.hotzones.enabled;
@@ -938,21 +981,42 @@ impl TraypopApp {
             StrokeKind::Inside,
         );
 
+        let lang = self.lang;
         let (title, subtitle, show_settings, show_back) = match session.screen {
             DrawerScreen::Dashboard => (
                 "traypop",
-                format!("{} · rueda para desplazar", session.zone.label()),
+                format!(
+                    "{} · {}",
+                    session.zone.label(lang),
+                    tr(lang, "rueda para desplazar", "scroll wheel to scroll")
+                ),
                 true,
                 false,
             ),
             DrawerScreen::Settings => (
-                "Configuración",
-                "Zonas, animación y boxs · se guarda al instante".to_owned(),
+                tr(lang, "Configuración", "Settings"),
+                tr(
+                    lang,
+                    "Zonas, animación y boxs · se guarda al instante",
+                    "Zones, animation and boxes · saved instantly",
+                )
+                .to_owned(),
                 false,
                 true,
             ),
         };
-        let header = drawer::shell(ui, full, &theme, title, &subtitle, show_settings, show_back);
+        let pinned = self.config.drawer.pinned;
+        let header = drawer::shell(
+            ui,
+            full,
+            &theme,
+            lang,
+            title,
+            &subtitle,
+            show_settings,
+            show_back,
+            pinned,
+        );
         let content_rect = header.content;
 
         if header.close
@@ -964,12 +1028,25 @@ impl TraypopApp {
             state.last_frame = Instant::now();
             ctx.request_repaint();
         }
+        if header.pin {
+            // El pin mantiene el panel abierto aunque el ratón salga (se guarda en el sidecar).
+            self.config.drawer.pinned = !self.config.drawer.pinned;
+            if let Some(state) = self.drawer.as_mut() {
+                state.left_since = None;
+            }
+            if let Err(err) = config::save_ui_overrides(&self.config_path, &self.config) {
+                self.status_error = Some(format!("No se pudieron guardar los ajustes: {err}"));
+            }
+            ctx.request_repaint();
+        }
         if header.settings
             && let Some(state) = self.drawer.as_mut()
         {
             state.screen = DrawerScreen::Settings;
             state.scroll = 0.0;
             state.closing = false;
+            state.left_since = None;
+            state.last_frame = Instant::now();
             ctx.request_repaint();
         }
         if header.back
@@ -978,6 +1055,8 @@ impl TraypopApp {
             state.screen = DrawerScreen::Dashboard;
             state.scroll = 0.0;
             state.closing = false;
+            state.left_since = None;
+            state.last_frame = Instant::now();
             ctx.request_repaint();
         }
 
@@ -1021,6 +1100,7 @@ impl TraypopApp {
                         &mut content_ui,
                         content_rect,
                         &theme,
+                        self.lang,
                         &self.config,
                         &data,
                         state.scroll,
@@ -1034,8 +1114,10 @@ impl TraypopApp {
                     &mut content_ui,
                     content_rect,
                     &theme,
+                    self.lang,
                     &self.config,
                     state.scroll,
+                    self.autostart,
                 );
                 let height = actions.content_height;
                 self.apply_settings_actions(actions, ctx);
@@ -1232,7 +1314,7 @@ impl TraypopApp {
     }
 
     fn handle_context_menu(&mut self, ctx: &egui::Context) {
-        match win32::show_context_menu(self.hwnd) {
+        match win32::show_context_menu(self.hwnd, self.lang) {
             Some(MenuAction::ReloadConfig) => self.reload_config(ctx),
             Some(MenuAction::OpenConfig) => win32::open_in_notepad(&self.config_path),
             Some(MenuAction::Configure) => self.open_settings(ctx),
@@ -1345,10 +1427,12 @@ impl TraypopApp {
         let Some(kind) = self.panel else {
             return;
         };
+        let lang = self.lang;
         let close;
         match kind {
             PanelKind::Mixer => {
-                let (c, actions) = panels::mixer::show(ui, panel_rect, theme, &self.audio_snapshot);
+                let (c, actions) =
+                    panels::mixer::show(ui, panel_rect, theme, lang, &self.audio_snapshot);
                 close = c;
                 for (session_id, volume) in actions.session_volume {
                     self.audio
@@ -1380,7 +1464,7 @@ impl TraypopApp {
             }
             PanelKind::Network => {
                 let (c, actions) =
-                    panels::network::show(ui, panel_rect, theme, &self.network_snapshot);
+                    panels::network::show(ui, panel_rect, theme, lang, &self.network_snapshot);
                 close = c;
                 if let Some(ip) = actions.copy_ip
                     && let Err(err) = clipboard::copy_text(&ip)
@@ -1394,6 +1478,7 @@ impl TraypopApp {
                     ui,
                     panel_rect,
                     theme,
+                    lang,
                     today,
                     self.calendar_year,
                     self.calendar_month,
@@ -1412,14 +1497,15 @@ impl TraypopApp {
             }
             PanelKind::Telemetry => {
                 let (c, actions) =
-                    panels::telemetry::show(ui, panel_rect, theme, &self.telemetry_snapshot);
+                    panels::telemetry::show(ui, panel_rect, theme, lang, &self.telemetry_snapshot);
                 close = c;
                 if let Some(pid) = actions.kill_pid {
                     self.telemetry.send(TelemetryCommand::KillProcess(pid));
                 }
             }
             PanelKind::Media => {
-                let (c, actions) = panels::media::show(ui, panel_rect, theme, &self.media_snapshot);
+                let (c, actions) =
+                    panels::media::show(ui, panel_rect, theme, lang, &self.media_snapshot);
                 close = c;
                 if actions.previous {
                     self.media.send(MediaCommand::Previous);
@@ -1464,6 +1550,7 @@ impl TraypopApp {
         }
         let total_weight: f32 = modules.iter().map(|m| m.weight()).sum();
         let now_local = Local::now();
+        let lang = self.lang;
         let half_gap = theme.module_gap * 0.5;
         let mut x = content.left();
 
@@ -1516,6 +1603,7 @@ impl TraypopApp {
                         rect,
                         panel_radius,
                         theme,
+                        lang,
                         &self.config.clock,
                         &now_local,
                     );
@@ -1524,7 +1612,14 @@ impl TraypopApp {
                     }
                 }
                 ModuleKind::Network => {
-                    if network_module::show(ui, rect, panel_radius, theme, &self.network_snapshot) {
+                    if network_module::show(
+                        ui,
+                        rect,
+                        panel_radius,
+                        theme,
+                        lang,
+                        &self.network_snapshot,
+                    ) {
                         self.toggle_panel(PanelKind::Network, ctx);
                     }
                 }
@@ -1541,7 +1636,8 @@ impl TraypopApp {
                     }
                 }
                 ModuleKind::Media => {
-                    if media_module::show(ui, rect, panel_radius, theme, &self.media_snapshot) {
+                    if media_module::show(ui, rect, panel_radius, theme, lang, &self.media_snapshot)
+                    {
                         self.toggle_panel(PanelKind::Media, ctx);
                     }
                 }
@@ -1551,6 +1647,7 @@ impl TraypopApp {
                         rect,
                         panel_radius,
                         theme,
+                        lang,
                         &self.config.profiles,
                         self.profile_index,
                     ) {

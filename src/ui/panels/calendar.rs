@@ -3,12 +3,13 @@
 use chrono::{Datelike, NaiveDate};
 use eframe::egui::{Align2, Rect, Ui, pos2, vec2};
 
+use crate::i18n::{Lang, tr};
 use crate::ui::icons;
 use crate::ui::panels;
 use crate::ui::theme::{Theme, display_font};
 use crate::ui::widgets::{self, BtnKind};
 
-const MONTHS: [&str; 12] = [
+const MONTHS_ES: [&str; 12] = [
     "enero",
     "febrero",
     "marzo",
@@ -22,7 +23,21 @@ const MONTHS: [&str; 12] = [
     "noviembre",
     "diciembre",
 ];
-const WEEKDAYS_LONG: [&str; 7] = [
+const MONTHS_EN: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+const WEEKDAYS_ES: [&str; 7] = [
     "lunes",
     "martes",
     "miércoles",
@@ -31,7 +46,17 @@ const WEEKDAYS_LONG: [&str; 7] = [
     "sábado",
     "domingo",
 ];
-const WEEKDAYS_SHORT: [&str; 7] = ["L", "M", "X", "J", "V", "S", "D"];
+const WEEKDAYS_EN: [&str; 7] = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+];
+const WEEKDAYS_SHORT_ES: [&str; 7] = ["L", "M", "X", "J", "V", "S", "D"];
+const WEEKDAYS_SHORT_EN: [&str; 7] = ["M", "T", "W", "T", "F", "S", "S"];
 
 #[derive(Debug, Default)]
 pub struct CalendarActions {
@@ -40,9 +65,12 @@ pub struct CalendarActions {
     pub go_today: bool,
 }
 
-pub fn month_title(year: i32, month: u32) -> String {
+pub fn month_title(year: i32, month: u32, lang: Lang) -> String {
     let index = month.clamp(1, 12) as usize - 1;
-    format!("{} {}", capitalize(MONTHS[index]), year)
+    match lang {
+        Lang::Es => format!("{} {}", capitalize(MONTHS_ES[index]), year),
+        Lang::En => format!("{} {}", MONTHS_EN[index], year),
+    }
 }
 
 fn capitalize(text: &str) -> String {
@@ -72,20 +100,37 @@ pub fn show(
     ui: &mut Ui,
     panel_rect: Rect,
     theme: &Theme,
+    lang: Lang,
     today: NaiveDate,
     shown_year: i32,
     shown_month: u32,
 ) -> (bool, CalendarActions) {
     let mut actions = CalendarActions::default();
-    let weekday = WEEKDAYS_LONG[today.weekday().num_days_from_monday() as usize];
-    let subtitle = format!(
-        "{}, {} de {} de {}",
-        capitalize(weekday),
-        today.day(),
-        MONTHS[today.month0() as usize],
-        today.year()
+    let weekday_index = today.weekday().num_days_from_monday() as usize;
+    let month_index = today.month0() as usize;
+    let subtitle = match lang {
+        Lang::Es => format!(
+            "{}, {} de {} de {}",
+            capitalize(WEEKDAYS_ES[weekday_index]),
+            today.day(),
+            MONTHS_ES[month_index],
+            today.year()
+        ),
+        Lang::En => format!(
+            "{}, {} {} {}",
+            WEEKDAYS_EN[weekday_index],
+            MONTHS_EN[month_index],
+            today.day(),
+            today.year()
+        ),
+    };
+    let (close, content) = panels::shell(
+        ui,
+        panel_rect,
+        theme,
+        tr(lang, "Calendario", "Calendar"),
+        &subtitle,
     );
-    let (close, content) = panels::shell(ui, panel_rect, theme, "Calendario", &subtitle);
     let painter = ui.painter().clone();
 
     let grid_w = content.width().min(448.0);
@@ -120,19 +165,30 @@ pub fn show(
     painter.text(
         pos2(grid_left + 78.0, y + 14.0),
         Align2::LEFT_CENTER,
-        month_title(shown_year, shown_month),
+        month_title(shown_year, shown_month, lang),
         display_font(15.0),
         theme.text,
     );
 
     let today_rect = Rect::from_min_size(pos2(grid_left + grid_w - 58.0, y), vec2(58.0, 26.0));
-    let today_btn = widgets::button(ui, "cal-today", today_rect, "Hoy", theme, BtnKind::Chip);
+    let today_btn = widgets::button(
+        ui,
+        "cal-today",
+        today_rect,
+        tr(lang, "Hoy", "Today"),
+        theme,
+        BtnKind::Chip,
+    );
     actions.go_today = today_btn.clicked();
 
     // --- Cabecera de días de la semana --------------------------------------
     y += 34.0;
     let weekday_font = display_font((theme.label_size + 0.5).max(9.0));
-    for (col, label) in WEEKDAYS_SHORT.iter().enumerate() {
+    let weekday_short = match lang {
+        Lang::Es => WEEKDAYS_SHORT_ES,
+        Lang::En => WEEKDAYS_SHORT_EN,
+    };
+    for (col, label) in weekday_short.iter().enumerate() {
         let x = grid_left + col_w * (col as f32 + 0.5);
         painter.text(
             pos2(x, y + 8.0),
@@ -211,6 +267,7 @@ mod tests {
         assert_eq!(days_in_month(2024, 2), 29);
         assert_eq!(days_in_month(2026, 2), 28);
         assert_eq!(days_in_month(2026, 12), 31);
-        assert_eq!(month_title(2026, 12), "Diciembre 2026");
+        assert_eq!(month_title(2026, 12, Lang::Es), "Diciembre 2026");
+        assert_eq!(month_title(2026, 12, Lang::En), "December 2026");
     }
 }

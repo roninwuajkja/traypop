@@ -680,16 +680,26 @@ pub fn placement_is_current(hwnd: HWND, cfg: &WindowConfig, extra_height: f32) -
 
 /// Menú contextual nativo (Win32). Bloquea mientras está abierto, igual que cualquier
 /// menú de sistema; se cierra con Escape o clic fuera.
-pub fn show_context_menu(hwnd: HWND) -> Option<MenuAction> {
+pub fn show_context_menu(hwnd: HWND, lang: crate::i18n::Lang) -> Option<MenuAction> {
+    let label = |es: &'static str, en: &'static str| -> Vec<u16> {
+        crate::i18n::tr(lang, es, en)
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect()
+    };
     // SAFETY: creación, uso y destrucción del HMENU en la misma función; el HWND es vivo.
     unsafe {
         let menu = CreatePopupMenu().ok()?;
 
-        let _ = AppendMenuW(menu, MF_STRING, MENU_RELOAD, w!("Recargar configuración"));
-        let _ = AppendMenuW(menu, MF_STRING, MENU_CONFIGURE, w!("Configurar panel…"));
-        let _ = AppendMenuW(menu, MF_STRING, MENU_OPEN, w!("Abrir config.toml"));
+        let reload = label("Recargar configuración", "Reload configuration");
+        let configure = label("Configurar panel…", "Configure panel…");
+        let open = label("Abrir config.toml", "Open config.toml");
+        let quit = label("Salir", "Quit");
+        let _ = AppendMenuW(menu, MF_STRING, MENU_RELOAD, PCWSTR(reload.as_ptr()));
+        let _ = AppendMenuW(menu, MF_STRING, MENU_CONFIGURE, PCWSTR(configure.as_ptr()));
+        let _ = AppendMenuW(menu, MF_STRING, MENU_OPEN, PCWSTR(open.as_ptr()));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-        let _ = AppendMenuW(menu, MF_STRING, MENU_QUIT, w!("Salir"));
+        let _ = AppendMenuW(menu, MF_STRING, MENU_QUIT, PCWSTR(quit.as_ptr()));
 
         let mut cursor = POINT::default();
         if GetCursorPos(&mut cursor).is_err() {

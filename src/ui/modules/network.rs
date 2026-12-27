@@ -2,6 +2,7 @@
 
 use eframe::egui::{Id, Rect, Sense, Ui, pos2};
 
+use crate::i18n::{Lang, tr};
 use crate::state::{NetworkKind, NetworkSnapshot};
 use crate::ui::icons;
 use crate::ui::theme::{Theme, display_font};
@@ -12,6 +13,7 @@ pub fn show(
     rect: Rect,
     panel_radius: f32,
     theme: &Theme,
+    lang: Lang,
     snapshot: &NetworkSnapshot,
 ) -> bool {
     let response = ui.interact(rect, Id::unique("traypop-network"), Sense::click());
@@ -86,7 +88,7 @@ pub fn show(
         painter.text(
             pos2(text_left, rect.center().y),
             eframe::egui::Align2::LEFT_CENTER,
-            "Sin red",
+            tr(lang, "Sin red", "No network"),
             font,
             Theme::fade(theme.muted, 0.8),
         );

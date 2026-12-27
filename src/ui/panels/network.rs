@@ -2,6 +2,7 @@
 
 use eframe::egui::{Align2, CornerRadius, Rect, Stroke, StrokeKind, Ui, pos2, vec2};
 
+use crate::i18n::{Lang, tr};
 use crate::state::{NetworkKind, NetworkSnapshot};
 use crate::ui::icons;
 use crate::ui::panels;
@@ -17,6 +18,7 @@ pub fn show(
     ui: &mut Ui,
     panel_rect: Rect,
     theme: &Theme,
+    lang: Lang,
     snapshot: &NetworkSnapshot,
 ) -> (bool, NetworkActions) {
     let mut actions = NetworkActions::default();
@@ -27,9 +29,10 @@ pub fn show(
             format_speed(snapshot.upload_bps)
         )
     } else {
-        "Sin conexión activa".to_owned()
+        tr(lang, "Sin conexión activa", "No active connection").to_owned()
     };
-    let (close, content) = panels::shell(ui, panel_rect, theme, "Red", &subtitle);
+    let (close, content) =
+        panels::shell(ui, panel_rect, theme, tr(lang, "Red", "Network"), &subtitle);
     let painter = ui.painter().clone();
 
     if snapshot.adapters.is_empty() {
@@ -37,7 +40,11 @@ pub fn show(
         painter.text(
             content.center(),
             Align2::CENTER_CENTER,
-            "No hay adaptadores de red activos",
+            tr(
+                lang,
+                "No hay adaptadores de red activos",
+                "No active network adapters",
+            ),
             font,
             theme.muted,
         );
@@ -100,7 +107,7 @@ pub fn show(
                 format!("{:.1} Gbps", adapter.link_speed_mbps as f32 / 1000.0)
             }
             _ if adapter.link_speed_mbps > 0 => format!("{} Mbps", adapter.link_speed_mbps),
-            _ => adapter.kind.label().to_owned(),
+            _ => adapter.kind.label(lang).to_owned(),
         };
         let small = body_font((theme.label_size + 1.5).max(9.5));
         painter.text(
@@ -131,7 +138,7 @@ pub fn show(
                 painter.text(
                     pos2(row.left() + 14.0, row.top() + 58.0),
                     Align2::LEFT_CENTER,
-                    "IP LOCAL",
+                    tr(lang, "IP LOCAL", "LOCAL IP"),
                     label_font.clone(),
                     Theme::fade(theme.muted, 0.95),
                 );
@@ -150,7 +157,7 @@ pub fn show(
                     ui,
                     ("net-copy", adapter.if_index),
                     copy_rect,
-                    "Copiar IP",
+                    tr(lang, "Copiar IP", "Copy IP"),
                     theme,
                     BtnKind::Primary,
                 );
@@ -162,7 +169,7 @@ pub fn show(
                 painter.text(
                     pos2(row.left() + 14.0, row.top() + 58.0),
                     Align2::LEFT_CENTER,
-                    "Sin dirección IPv4",
+                    tr(lang, "Sin dirección IPv4", "No IPv4 address"),
                     small.clone(),
                     Theme::fade(theme.muted, 0.8),
                 );
@@ -172,7 +179,7 @@ pub fn show(
         painter.text(
             pos2(row.left() + 14.0, row.top() + 80.0),
             Align2::LEFT_CENTER,
-            "PUERTA DE ENLACE",
+            tr(lang, "PUERTA DE ENLACE", "GATEWAY"),
             label_font,
             Theme::fade(theme.muted, 0.95),
         );

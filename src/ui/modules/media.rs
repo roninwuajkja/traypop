@@ -2,6 +2,7 @@
 
 use eframe::egui::{Align2, Id, Rect, Sense, Ui, pos2};
 
+use crate::i18n::{Lang, tr};
 use crate::state::MediaSnapshot;
 use crate::ui::icons;
 use crate::ui::theme::{Theme, body_font, display_font};
@@ -12,6 +13,7 @@ pub fn show(
     rect: Rect,
     panel_radius: f32,
     theme: &Theme,
+    lang: Lang,
     snapshot: &MediaSnapshot,
 ) -> bool {
     let response = ui.interact(rect, Id::unique("traypop-media"), Sense::click());
@@ -53,9 +55,9 @@ pub fn show(
     );
     let subtitle = if snapshot.artist.is_empty() {
         if snapshot.playing {
-            "Reproduciendo"
+            tr(lang, "Reproduciendo", "Playing")
         } else {
-            "En pausa"
+            tr(lang, "En pausa", "Paused")
         }
     } else {
         snapshot.artist.as_str()

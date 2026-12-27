@@ -2,123 +2,126 @@
 
 [![Release](https://img.shields.io/github/v/release/roninwuajkja/traypop?color=4CC2FF)](https://github.com/roninwuajkja/traypop/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Rustyard](https://img.shields.io/badge/Rustyard-en%20revisi%C3%B3n-4CC2FF)](https://github.com/rustyardorg/rustyard/pull/662)
+[![Rustyard](https://img.shields.io/badge/Rustyard-in%20review-4CC2FF)](https://github.com/rustyardorg/rustyard/pull/662)
 
-**Panel desplegable para los bordes de Windows 11**, escrito en Rust (edición 2024, `eframe`/egui + Win32; sin Electron, WebView2 ni Tauri): al pasar el ratón por el borde superior, izquierdo o derecho de la pantalla se abre junto a esa zona un panel animado con **red, rendimiento, audio, reloj, multimedia y perfiles**; al retirar el ratón se cierra solo. Incluye ajustes integrados (zonas, animación y “boxs” de información) y un modo de **barra clásica** con mezclador por aplicación, calendario, top de procesos y perfiles de audio + pantalla. Todo dentro de una única ventana sin bordes, con configuración TOML en caliente.
+**A slide-out panel for the edges of Windows 11**, written in Rust (edition 2024, `eframe`/egui + Win32; no Electron, WebView2 or Tauri): move the mouse to the top, left or right edge of the screen and a panel opens next to that zone with **network, performance, audio, clock, media and profiles**; move the mouse away and it closes by itself. It has built-in settings (hot zones, animation, boxes, language, start with Windows) and a **classic bar mode** with per-app audio mixer, calendar, process list and audio + display profiles. Everything lives in a single borderless window, with live-reloaded TOML configuration.
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" alt="Panel principal de traypop" width="320">
+  <img src="docs/screenshots/dashboard.png" alt="traypop main panel" width="320">
   &nbsp;
-  <img src="docs/screenshots/settings.png" alt="Pantalla de ajustes de traypop" width="320">
+  <img src="docs/screenshots/settings.png" alt="traypop settings screen" width="320">
 </p>
-<p align="center"><sub>Capturas con el tema oscuro por defecto, panel opaco para la documentación (con <code>acrylic = true</code> el fondo es translúcido y se muestra el acrílico de Windows).</sub></p>
+<p align="center"><sub>Captured with the default dark theme, opaque panel for documentation (with <code>acrylic = true</code> the background is translucent and shows Windows' acrylic). Interface available in English and Spanish; it follows the Windows display language by default.</sub></p>
 
-> **Estado:** funcionalidades de las secciones 1–3 del brief y la ampliación de **hot zones + panel desplegable + ajustes** implementadas y probadas en Windows 11 Pro (build 26200), salvo los matices indicados en [Limitaciones y notas honestas](#limitaciones-y-notas-honestas) (p. ej. la temperatura de GPU no se lee; se muestran uso de GPU y VRAM).
-
----
-
-## Instalación
-
-**Instalador (recomendado):** descarga `traypop-<versión>-windows-x86_64-setup.exe` desde [Releases](https://github.com/roninwuajkja/traypop/releases/latest) y ejecútalo.
-
-- Instala **por usuario** en `%LOCALAPPDATA%\Programs\traypop` (no pide administrador), crea el acceso directo en el menú Inicio y una entrada en *Aplicaciones instaladas*; opcionalmente puede añadir inicio automático con Windows y acceso directo en el escritorio.
-- **Instalación silenciosa:** `traypop-0.1.1-windows-x86_64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
-- **Versión portable:** `traypop-0.1.1-windows-x86_64-portable.zip` contiene `traypop.exe`, `README.md`, `LICENSE` y `config.example.toml`; descomprímela y ejecuta `traypop.exe` sin instalar nada.
-- **Desinstalar:** *Configuración → Aplicaciones → Aplicaciones instaladas → traypop* (o `unins000.exe` en la carpeta de instalación). Elimina también `%APPDATA%\traypop`.
-- Cada release incluye instalador, ZIP portable y los `.sha256` de ambos; los archivos se compilan y publican con GitHub Actions y atestación de procedencia (`actions/attest-build-provenance`).
-- El ejecutable no está firmado con un certificado de código: SmartScreen puede avisar la primera vez (*Más información → Ejecutar de todas formas*).
-- Ficha en [Rustyard](https://rustyard.store/): propuesta enviada en [rustyardorg/rustyard#662](https://github.com/rustyardorg/rustyard/pull/662); el catálogo la publica en `https://rustyard.store/apps/traypop/` cuando los mantenedores la aceptan. El catálogo instala la versión portable (ZIP); el instalador Inno Setup queda para descarga directa.
-
-¿Prefieres compilarlo tú? Consulta [Compilar y ejecutar desde el código](#compilar-y-ejecutar-desde-el-código).
+> **Status:** the original brief's features (sections 1–3) plus **hot zones, animated drawer, in-app settings, pin, English/Spanish UI and start with Windows** are implemented and tested on Windows 11 Pro (build 26200), except for the caveats listed in [Honest limitations and notes](#honest-limitations-and-notes) (e.g. GPU temperature is not read; GPU usage and VRAM are shown).
 
 ---
 
-## Funcionalidades
+## Installation
 
-### Zonas sensibles, panel desplegable y ajustes (modo por defecto)
+**Installer (recommended):** download `traypop-<version>-windows-x86_64-setup.exe` from [Releases](https://github.com/roninwuajkja/traypop/releases/latest) and run it.
 
-- **Seis zonas sensibles** en los bordes del área de trabajo primaria, según el croquis:
-  - borde **superior**: mitad izquierda (`top_left`) y mitad derecha (`top_right`), sin invadir las esquinas (margen de 10 px lógicos) ni el centro (hueco de 14 px);
-  - borde **izquierdo**: mitad superior (`left_top`) y mitad inferior (`left_bottom`);
-  - borde **derecho**: mitad superior (`right_top`) y mitad inferior (`right_bottom`);
-  - el borde inferior (barra de tareas) no tiene zonas.
-- **Detección por sondeo ligero**: un hilo propio consulta `GetCursorPos` cada 25 ms y sólo emite evento al pasar de “fuera” a “dentro” de una zona; no crea ventanas, no instala hooks ni intercepta clics. `open_delay_ms` (80 ms por defecto) evita aperturas por roces.
-- **Panel único (“drawer”)** en el mismo `HWND` de eframe, sin ventanas extra: se ancla a la esquina de la zona activada (`superior izq.`, `superior der.`, `izquierda arriba/abajo` → esquina izquierda, `derecha arriba/abajo` → esquina derecha) y se redimensiona según su contenido.
-- **Animación de apertura y cierre** (activable, `duration_ms`, estilo `slide` / `fade` / `slide_fade` y curva `linear` / `ease_out_cubic` / `ease_in_out_cubic` / `ease_out_back`). El deslizamiento entra desde el borde correspondiente y el fundido usa la opacidad global de egui; el acrílico nativo se muestra al completar la apertura.
-- **Cierre automático**: si el panel se abrió por una zona y está en la vista principal, se cierra con animación tras `close_delay_ms` (300 ms) con el ratón fuera del rectángulo real del panel y de todas las zonas. Si el ratón vuelve durante el cierre automático, se cancela; la X siempre cierra. La pantalla de **Ajustes nunca se auto-cierra**.
-- **Boxs de información** (mismo orden y visibilidad que `[modules] order`):
+- Installs **per user** into `%LOCALAPPDATA%\Programs\traypop` (no administrator prompt), creates a Start Menu shortcut and an entry in *Apps & Features*; the installer is available in English and Spanish (picked from your Windows display language) and can add an optional desktop shortcut.
+- **Silent install:** `traypop-0.2.0-windows-x86_64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
+- **Portable ZIP:** `traypop-0.2.0-windows-x86_64-portable.zip` contains `traypop.exe`, `README.md`, `LICENSE` and `config.example.toml`; unzip it and run `traypop.exe` — nothing is installed. **Rustyard installs this ZIP.**
+- **Start with Windows** is a toggle in the app's **Settings → Application** (per-user `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` entry, works for the installer and the portable ZIP; removed on uninstall).
+- **Uninstall:** *Settings → Apps → Installed apps → traypop* (or `unins000.exe` in the install folder). Removes the program, shortcuts, the autostart entry and `%APPDATA%\traypop`.
+- Every release ships the installer, the portable ZIP and a `.sha256` next to each file. Files are built and published by GitHub Actions and attested with `actions/attest-build-provenance` (`gh attestation verify <file> --repo roninwuajkja/traypop`).
+- The executable is **not code-signed**, so SmartScreen may warn on first run (*More info → Run anyway*).
+- **Rustyard:** listed via [rustyardorg/rustyard#662](https://github.com/rustyardorg/rustyard/pull/662); once the maintainers merge the entry it appears at `https://rustyard.store/apps/traypop/`.
 
-  | Box | Contenido | Altura base |
+Prefer building from source? See [Build and run from source](#build-and-run-from-source).
+
+---
+
+## Features
+
+### Hot zones, drawer and settings (default mode)
+
+- **Six hot zones** on the edges of the primary work area:
+  - **top edge:** left half (`top_left`) and right half (`top_right`), with a 10 logical-px inset from the corners and a 14-px gap around the center;
+  - **left edge:** upper half (`left_top`) and lower half (`left_bottom`);
+  - **right edge:** upper half (`right_top`) and lower half (`right_bottom`);
+  - the bottom edge (taskbar) has no zones.
+- **Lightweight polling:** a dedicated thread calls `GetCursorPos` every 25 ms and only fires on the outside → inside transition of a zone. No windows are created, no hooks are installed, clicks are never intercepted. `open_delay_ms` (80 ms by default) prevents accidental openings from quick brushes.
+- **Single drawer** inside the same eframe `HWND`, no extra windows: it anchors to the corner of the active zone (top-left, top-right, left zones → left edge, right zones → right edge) and sizes itself to its content.
+- **Open/close animation** (toggle, `duration_ms`, style `slide` / `fade` / `slide_fade`, easing `linear` / `ease_out_cubic` / `ease_in_out_cubic` / `ease_out_back`). Frames are driven by the display's vsync while the animation runs (continuous repaint, no fixed 16 ms timer), the window rect is only sent to Win32 when it actually changes, and the acrylic helper follows the panel. The slide enters from the matching screen edge; the fade uses egui's global opacity.
+- **Pin button** in the drawer header: keeps the panel open even when the mouse leaves. The pin state is saved in the `config.ui.toml` sidecar (`[drawer] pinned = true`), so it survives restarts. Click it again (or close with ×) to unpin/close.
+- **Auto-close:** if the panel was opened by a zone, is on the main view, is not pinned and the mouse is outside the real window rect and all zones, it closes with animation after `close_delay_ms` (300 ms). Moving the mouse back during the automatic close cancels it; × always closes. The **Settings screen never auto-closes**. Once the mouse leaves, egui wakes on the pointer-leave event and a single repaint is scheduled for the end of `close_delay_ms` (a 200 ms fallback covers any missed event).
+- **Info boxes** (same order and visibility as `[modules] order`):
+
+  | Box | Content | Base height |
   |---|---|---|
-  | Red | ↓/↑, adaptador principal, IP y puerta de enlace, botón **Copiar IP** | 104 |
-  | Rendimiento | CPU / RAM / GPU (o VRAM) con barras, según `telemetry.metrics` | 126 |
-  | Audio | Altavoz (clic = mute), porcentaje, deslizador maestro y salida predeterminada | 108 |
-  | Reloj y fecha | Hora, segundos si el formato los pide, semana ISO, día largo y fecha | 126 |
-  | Multimedia | Título, artista, álbum, anterior / play-pausa / siguiente; se oculta sin sesión SMTC | 112 |
-  | Perfiles | Hasta 3 perfiles como chips (aplicar al clic); se oculta si no hay `[[profiles]]` | 74 + 30·filas |
-  | *Vacío* | Aviso “No hay boxs activas. Abre Ajustes para añadirlas.” | 60 |
+  | Network | ↓/↑ speed, primary adapter, IP and gateway, **Copy IP** button | 104 |
+  | Performance | CPU / RAM / GPU (or VRAM) with bars, per `telemetry.metrics` | 126 |
+  | Audio | Speaker (click = mute), percentage, master slider, default output | 108 |
+  | Clock & date | Time, seconds if the format asks for them, ISO week, long day and date | 126 |
+  | Media | Title, artist, album, previous / play-pause / next; hidden without an SMTC session | 112 |
+  | Profiles | Up to 3 profiles as chips (apply on click); hidden without `[[profiles]]` | 74 + 30·rows |
+  | *Empty* | “No active boxes. Open Settings to add some.” | 60 |
 
-- La altura del panel se ajusta al contenido con un máximo igual al área de trabajo primaria menos márgenes; si no cabe, la **rueda del ratón** desplaza el contenido y se dibuja una barra de scroll fina.
-- **Ajustes integrados** (botón de sliders en la cabecera del panel, o clic derecho → *Configurar panel…*):
-  - zonas: interruptor general “Abrir al pasar el ratón por las zonas”, selección de cada una de las 6 zonas, grosor (1–40 px);
-  - animación: activada, duración (0–600 ms en el deslizador de la UI; el TOML admite hasta 2000), estilo y curva;
-  - boxs: subir (↑), bajar (↓), eliminar (×) y añadir las que falten. La UI impide quedar sin boxs o sin zonas mientras las hot zones estén activas;
-  - todo se aplica y guarda **al instante** en `config.ui.toml` (ver [Configuración](#configuración)); *Volver* regresa al panel principal.
-- **Persistencia sin tocar el TOML principal**: los ajustes de UI se guardan en un sidecar `config.ui.toml` junto al archivo de configuración y se aplican encima al arrancar y en cada recarga en caliente.
-- **Modo barra clásica** (`hotzones.enabled = false`): la app arranca con la barra siempre visible en la esquina inferior derecha y sus paneles de siempre (mezclador, red, calendario, rendimiento, multimedia); *Configurar panel…* abre el mismo drawer en Ajustes y al cerrarlo se vuelve a la barra.
+- The drawer height follows its content up to the primary work area minus margins; when it does not fit, the **mouse wheel** scrolls the content and a thin scrollbar is drawn.
+- **In-app Settings** (sliders button in the drawer header, or right-click → *Configure panel…*):
+  - **Application:** *Start with Windows* toggle and interface **language** (`Auto (Windows)`, `Español`, `English`). `Auto` follows the Windows display language (Spanish if the primary language is Spanish, English otherwise). The change applies instantly;
+  - **Hot zones:** master toggle “Open when hovering the zones”, each of the 6 zones, thickness (1–40 px);
+  - **Animation:** enabled, duration (0–600 ms in the UI slider; the TOML accepts up to 2000), style and easing;
+  - **Info boxes:** move up (↑), move down (↓), remove (×) and add missing ones. The UI prevents removing the last box or the last zone while hot zones are enabled;
+  - everything is applied and saved **instantly** to `config.ui.toml` (see [Configuration](#configuration)); *Back* returns to the main view.
+- **Persistence without touching the main TOML:** UI settings are stored in a sidecar `config.ui.toml` next to the configuration file and applied on top at startup and on every live reload.
+- **Classic bar mode** (`hotzones.enabled = false`): the app starts with the always-visible bar at the bottom-right and its classic panels (mixer, network, calendar, performance, media); *Configure panel…* opens the same drawer on the Settings screen and closing it returns to the bar.
 
-### Barra principal (modo clásico; orden y visibilidad configurables)
+### Classic bar (order and visibility configurable)
 
-> Se muestra cuando `[hotzones] enabled = false`. Sus módulos son los mismos que las boxs del panel desplegable.
+> Shown when `[hotzones] enabled = false`. Its modules are the same boxes as in the drawer.
 
 <p align="center">
-  <img src="docs/screenshots/classic-bar.png" alt="Barra clásica de traypop" width="640">
+  <img src="docs/screenshots/classic-bar.png" alt="traypop classic bar" width="640">
 </p>
 
-| Módulo | Clave TOML | Compacto | Clic |
+| Module | TOML key | Compact | Click |
 |---|---|---|---|
-| Red | `net` | Icono Wi-Fi/Ethernet (arcos según señal), ↓/↑ en KB/s o MB/s | Panel de red |
-| Telemetría | `telemetry` | Columnas CPU / RAM / GPU / VRAM configurables | Panel de rendimiento |
-| Audio | `audio` | Altavoz, %, barra; rueda ±2 %, clic medio mute, clic/arrastre en barra | Panel mezclador |
-| Reloj | `clock` | Hora + fecha + chip de semana ISO opcional | Calendario mensual |
-| Multimedia | `media` | Nota, título y artista; **se oculta solo si no hay sesión SMTC** | Panel de controles |
-| Perfiles | `profiles` | Nombre del perfil activo y `n/total`; **se oculta si no hay `[[profiles]]`** | Aplica y cicla al siguiente perfil |
+| Network | `net` | Wi-Fi/Ethernet icon (arcs by signal), ↓/↑ in KB/s or MB/s | Network panel |
+| Telemetry | `telemetry` | Configurable CPU / RAM / GPU / VRAM columns | Performance panel |
+| Audio | `audio` | Speaker, %, bar; wheel ±2 %, middle click mute, click/drag on bar | Mixer panel |
+| Clock | `clock` | Time + date + optional ISO week chip | Monthly calendar |
+| Media | `media` | Note icon, title and artist; **hidden when there is no SMTC session** | Media controls panel |
+| Profiles | `profiles` | Active profile name and `n/total`; **hidden without `[[profiles]]`** | Applies and cycles to the next profile |
 
-Los módulos se dibujan en el orden de `[modules] order`; quitar una clave oculta ese módulo. La barra conserva el borde inferior fijo y **los paneles crecen hacia arriba dentro de la misma ventana** (sin ventanas adicionales), con botón `×` para cerrar. Un punto ámbar discreto avisa de errores de configuración o de estado.
+Modules are drawn in `[modules] order`; removing a key hides that module. The bar keeps its bottom edge fixed and **panels grow upward inside the same window** (no extra windows), with an `×` button to close them. A small amber dot flags configuration or status errors.
 
 ### Audio (WASAPI / Core Audio)
 
-- Volumen maestro real de Windows, mute, rueda, clic medio y barra arrastrable.
-- **Mezclador por aplicación** (estilo EarTrumpet): sesiones activas con nombre/icono de proceso, volumen individual (`ISimpleAudioVolume`) y mute por sesión.
-- **Selector rápido de dispositivos** de salida y entrada; cambiar el predeterminado usa `IPolicyConfig::SetDefaultEndpoint` para los tres roles (consola, multimedia, comunicaciones).
-- Todo corre en un hilo COM MTA propio; la UI sólo intercambia comandos e instantáneas por canales.
+- Real Windows master volume, mute, wheel, middle click and draggable bar.
+- **Per-app mixer** (EarTrumpet style): active sessions with process name/icon, individual volume (`ISimpleAudioVolume`) and per-session mute.
+- **Quick output/input device picker**; changing the default uses `IPolicyConfig::SetDefaultEndpoint` for all three roles (console, multimedia, communications).
+- Runs in its own COM MTA thread; the UI only exchanges commands and snapshots over channels.
 
-### Red (IP Helper + WLAN API)
+### Network (IP Helper + WLAN API)
 
-- Adaptadores activos con nombre, descripción, tipo (Ethernet/Wi-Fi/Otro), IPv4 local, puerta de enlace, velocidad de enlace y tráfico ↓/↑ por adaptador y agregado.
-- Señal Wi-Fi (calidad 0–100 vía `WlanQueryInterface`), reflejada en los arcos del icono.
-- Panel con hasta tres adaptadores activos y botón **Copiar IP** (portapapeles Win32, sin dependencias extra).
+- Active adapters with name, description, kind (Ethernet/Wi-Fi/Other), local IPv4, gateway, link speed and ↓/↑ traffic per adapter and aggregate.
+- Wi-Fi signal (0–100 quality via `WlanQueryInterface`), reflected in the icon arcs.
+- Panel with up to three active adapters and a **Copy IP** button (Win32 clipboard, no extra dependency).
 
-### Reloj y calendario
+### Clock and calendar
 
-- Formato `chrono` configurable (`%H:%M`, `%H:%M:%S`, `%d/%m/%Y`, `%V`…), chip de semana ISO opcional y repintado alineado al segundo/minuto.
-- Calendario mensual en español (semana de lunes a domingo), navegación ‹ › y botón **Hoy**, con el día actual resaltado.
+- Configurable `chrono` format (`%H:%M`, `%H:%M:%S`, `%d/%m/%Y`, `%V`…), optional ISO week chip and repaint aligned to the second/minute.
+- Monthly calendar (Monday–Sunday weeks), ‹ › navigation and a **Today** button, with today highlighted. Month, weekday and date names follow the interface language.
 
-### Telemetría y procesos
+### Telemetry and processes
 
-- Indicador compacto configurable: `metrics = ["cpu", "ram", "gpu", "vram"]` (elige subconjunto y orden).
-- CPU (`GetSystemTimes`), RAM (`GlobalMemoryStatusEx`), uso de GPU y VRAM dedicada vía contadores PDH en inglés (`\GPU Engine(*)\Utilization Percentage`, `\GPU Adapter Memory(*)\Dedicated Usage`).
-- Panel con tarjetas de CPU/RAM/GPU/VRAM y **top 5 procesos** por CPU (desempate por RAM), con PID, % CPU, MB y botón para **finalizar el proceso** (`TerminateProcess`, protegidos PID 0/4/propio).
-- La enumeración de procesos va a menor frecuencia (`process_poll_ms`) que las métricas.
+- Configurable compact indicator: `metrics = ["cpu", "ram", "gpu", "vram"]` (pick subset and order).
+- CPU (`GetSystemTimes`), RAM (`GlobalMemoryStatusEx`), GPU usage and dedicated VRAM via English PDH counters (`\GPU Engine(*)\Utilization Percentage`, `\GPU Adapter Memory(*)\Dedicated Usage`).
+- Panel with CPU/RAM/GPU/VRAM cards and the **top 5 processes** by CPU (tie-break by RAM) with PID, CPU %, MB and a button to **end the process** (`TerminateProcess`; PIDs 0/4/self are protected).
+- Process enumeration runs less often (`process_poll_ms`) than metrics.
 
-### Perfiles rápidos de audio + pantalla
+### Quick audio + display profiles
 
 ```toml
 [[profiles]]
-name = "Escritorio"
-output_device = "G733"          # subcadena del nombre o id del endpoint
-input_device = "Micrófono"
-refresh_hz = 0                  # 0 = no tocar la pantalla
+name = "Desktop"
+output_device = "G733"          # endpoint name substring or id
+input_device = "Microphone"
+refresh_hz = 0                  # 0 = leave the display alone
 volume = 0.40
 
 [[profiles]]
@@ -127,98 +130,100 @@ output_device = "HDMI"
 refresh_hz = 60
 ```
 
-Un clic en el módulo `profiles` aplica el siguiente preset: cambia dispositivo de salida/entrada, volumen maestro y tasa de refresco de la pantalla primaria (`ChangeDisplaySettingsExW`, validado antes con `CDS_TEST`). Los errores se registran en el punto ámbar; los de audio aparecen además en el panel mezclador.
+Clicking the `profiles` module applies the next preset: output/input device, master volume and primary display refresh rate (`ChangeDisplaySettingsExW`, pre-validated with `CDS_TEST`). Errors are flagged by the amber dot; audio ones also show in the mixer panel.
 
-### Multimedia compacto (Windows Media Session / SMTC)
+### Compact media (Windows Media Session / SMTC)
 
-- Hilo propio con WinRT: `GlobalSystemMediaTransportControlsSessionManager`, `GetCurrentSession`, propiedades (título, artista, álbum), estado y controles.
-- Módulo compacto con título/artista; panel con título, artista, álbum, app de origen y botones vectoriales **anterior / play-pausa / siguiente** (habilitados según `PlaybackControls`).
-- Si no hay sesión relevante (Playing/Paused/Opened/Changing) el módulo y su panel desaparecen.
+- Dedicated thread with WinRT: `GlobalSystemMediaTransportControlsSessionManager`, `GetCurrentSession`, properties (title, artist, album), status and controls.
+- Compact module with title/artist; panel with title, artist, album, source app and vector **previous / play-pause / next** buttons (enabled per `PlaybackControls`).
+- Without a relevant session (Playing/Paused/Opened/Changing) the module and its panel disappear.
 
-### Modo juego / pantalla completa
+### Game / fullscreen mode
 
-- `foreground::is_fullscreen_app_foreground()` detecta una ventana en primer plano de otro proceso que cubre el monitor, no está maximizada ni minimizada y no es el escritorio/shell.
-- Al detectarla: oculta overlay y acrílico, descarta el drawer abierto, pone `paused = true` (los cinco workers —audio, red, telémetro, medios y hot zones— dejan de sondear y de pedir repintados) y sólo se comprueba el primer plano cada `fullscreen_check_ms`.
-- Al salir de pantalla completa se refrescan los servicios. En modo clásico se restaura la barra; en modo hot zones la app sigue oculta hasta que el ratón vuelve a entrar en una zona (los eventos recibidos durante la pantalla completa se descartan).
-- Se puede desactivar con `pause_on_fullscreen = false`.
+- `foreground::is_fullscreen_app_foreground()` detects a foreground window of another process covering the monitor that is neither maximized nor minimized and not the desktop/shell.
+- When detected: hides overlay and acrylic, discards any open drawer, sets `paused = true` (the five workers — audio, network, telemetry, media and hot zones — stop polling and requesting repaints) and only checks the foreground every `fullscreen_check_ms`.
+- Leaving fullscreen refreshes the services. In classic mode the bar comes back; in hot zone mode the app stays hidden until the mouse re-enters a zone (events received during fullscreen are discarded).
+- Can be disabled with `pause_on_fullscreen = false`.
 
-### Tematización total por TOML
+### Full theming via TOML
 
-- Colores `#RRGGBB`/`#RRGGBBAA`, opacidad, radio, `padding_x`, `padding_y`, `module_gap`, tamaños de fuente y **tipografía** (`font_body`, `font_display`: presets `segoe`, `segoe-semibold`, `cascadia`, `cascadia-mono`, `consolas`, `consolas-bold`, `default`, o ruta a `.ttf`/`.otf`).
-- Tema oscuro puro/OLED posible con `background = "#000000"` y `acrylic = false`.
-- Todo (incluidas fuentes y perfiles) se recarga en caliente con debounce de 180 ms; una configuración inválida conserva la última válida.
+- Colors `#RRGGBB`/`#RRGGBBAA`, opacity, radius, `padding_x`, `padding_y`, `module_gap`, font sizes and **typography** (`font_body`, `font_display`: presets `segoe`, `segoe-semibold`, `cascadia`, `cascadia-mono`, `consolas`, `consolas-bold`, `default`, or a path to a `.ttf`/`.otf`).
+- Pure/OLED dark theme possible with `background = "#000000"` and `acrylic = false`.
+- Everything (including fonts and profiles) live-reloads with a 180 ms debounce; an invalid configuration keeps the last good one.
 
-### Ventana, bandeja y cierre seguro
+### Window, tray and safe exit
 
-- `WS_POPUP` + `WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE`: fuera de Alt+Tab/barra de tareas, sin robar foco, encima del resto.
-- Anclaje físico exacto (`SetWindowPos`) con escalado DPI; `work_area` respeta la barra de tareas incluso auto-oculta (`SHAppBarMessage(ABM_GETTASKBARPOS)`); `screen` usa el monitor completo.
-- `hide_tray = true` oculta `TrayNotifyWnd` y lo restaura siempre: cierre normal (`on_exit`/`Drop`), menú *Salir*, `panic` (hook + `panic = "unwind"`), Ctrl+C/cierre de consola (`SetConsoleCtrlHandler`), y limpieza final en `main`.
-- En modo hot zones el overlay nace oculto (`with_visible(false)`) y sólo se muestra mientras el panel está abierto; al cerrarse se oculta de nuevo sin destruir la ventana ni el event loop.
-- Una subclase Win32 del overlay reenvía `WM_NCACTIVATE` con `lParam = -1` para que Windows no pinte una barra de título clásica sobre la app cuando el menú contextual nativo activa la ventana.
-- Menú contextual nativo: *Recargar configuración*, *Configurar panel…* (abre el drawer en Ajustes), *Abrir config.toml* (Bloc de notas), *Salir*.
+- `WS_POPUP` + `WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE`: out of Alt+Tab and the taskbar, never steals focus, stays on top.
+- Exact physical anchoring (`SetWindowPos`) with DPI scaling; `work_area` respects the taskbar even when auto-hidden (`SHAppBarMessage(ABM_GETTASKBARPOS)`); `screen` uses the whole monitor.
+- `hide_tray = true` hides `TrayNotifyWnd` and always restores it: normal exit (`on_exit`/`Drop`), *Quit* menu, `panic` (hook + `panic = "unwind"`), Ctrl+C/console close (`SetConsoleCtrlHandler`), and a final cleanup in `main`.
+- In hot zone mode the overlay is created hidden (`with_visible(false)`) and only shown while the panel is open; closing hides it again without destroying the window or the event loop.
+- A Win32 subclass on the overlay forwards `WM_NCACTIVATE` with `lParam = -1` so Windows does not paint a classic title bar strip over the app while the native context menu is open.
+- Native context menu (in the selected language): *Reload configuration*, *Configure panel…* (opens the drawer on Settings), *Open config.toml* (Notepad), *Quit*.
 
-## Compilar y ejecutar desde el código
+## Build and run from source
 
-Requisitos: Windows 11, Rust estable ≥ 1.95 (`eframe 0.38.1`) y, para el instalador, [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`).
+Requirements: Windows 11, stable Rust ≥ 1.95 (`eframe 0.38.1`) and, for the installer, [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`).
 
 ```powershell
-# Con la plantilla comentada
+# With the commented template
 cargo run --release -- --config config.example.toml
 
-# O con tu propia copia (la recarga en caliente vigila este archivo)
+# Or with your own copy (live reload watches this file)
 Copy-Item config.example.toml config.toml
 cargo run --release -- --config config.toml
 
-# Pruebas y lint
+# Lint and tests
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 
-# Instalador + SHA-256 en dist\ (compila el release y llama a ISCC)
+# Installer + portable ZIP + SHA-256 in dist\ (builds the release and calls ISCC)
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 ```
 
-Sin `--config` se usa `%APPDATA%\traypop\config.toml` (se crea desde la plantilla en el primer arranque). `cargo run --release` no abre consola; para logs usa `cargo run` (debug).
+Without `--config` the app uses `%APPDATA%\traypop\config.toml` (created from the template on first start). `cargo run --release` opens no console; use `cargo run` (debug) for logs.
 
-> **Cómo se usa con la configuración por defecto:** la app arranca oculta (sin barra ni icono). Pasa el ratón por el **borde superior, izquierdo o derecho** de la pantalla y el panel se abrirá junto a esa zona; al retirar el ratón se cerrará solo. Desde el botón de sliders de la cabecera (o clic derecho → *Configurar panel…*) cambias zonas, animación y boxs. Si prefieres la barra clásica siempre visible, pon `enabled = false` en `[hotzones]` o desactívalo en Ajustes.
+> **How to use it with the default configuration:** the app starts hidden (no bar, no tray icon). Move the mouse to the **top, left or right edge** of the screen and the panel opens next to that zone; move the mouse away and it closes. The pin button in the header keeps it open; the sliders button (or right-click → *Configure panel…*) opens Settings. If you prefer the always-visible classic bar, set `enabled = false` under `[hotzones]` or turn the zones off in Settings.
 
 ```text
-USO:
-    traypop [--config <ruta>]
+USAGE:
+    traypop [OPTIONS]
 
-OPCIONES:
-    -c, --config <ruta>   Archivo TOML
-    -h, --help            Ayuda
-    -V, --version         Versión
+OPTIONS:
+    -c, --config <path>   TOML config file (default %APPDATA%\traypop\config.toml)
+    -h, --help            Show help and exit
+    -V, --version         Show the version and exit
 ```
 
-## Interacción
+## Interaction
 
-| Zona / gesto | Acción |
+| Area / gesture | Action |
 |---|---|
-| Pasar el ratón por una zona de borde (modo hot zones) | Abrir el panel desplegable junto a esa zona, con animación |
-| Salir del panel y de las zonas (vista principal, abierto por zona) | Cerrar con animación tras `close_delay_ms` |
-| Botón de sliders en la cabecera del panel | Abrir Ajustes (zonas, animación, boxs) |
-| Clic en *Volver* / `×` del panel | Volver a la vista principal / cerrar el panel |
-| Rueda dentro del panel | Desplazar las boxs si no caben |
-| Clic en *Copiar IP* / altavoz / deslizador / controles multimedia / chip de perfil | Copiar IP, silenciar, fijar volumen, play-pausa, etc. |
-| Rueda sobre audio | ± `scroll_step` (0.02 por defecto) |
-| Clic medio sobre audio | Silenciar / reactivar maestro |
-| Clic o arrastre en la barra de audio | Fijar volumen maestro absoluto |
-| Clic en icono/porcentaje de audio | Abrir/cerrar mezclador y dispositivos |
-| Clic en red / telemetría / multimedia | Abrir/cerrar su panel |
-| Clic en reloj | Abrir/cerrar calendario |
-| Clic en perfiles | Aplicar el siguiente perfil y ciclar |
-| Clic en `×` del panel | Cerrar panel y recuperar altura de barra |
-| Clic derecho en cualquier punto | Menú nativo (recargar, configurar panel, abrir config, salir) |
-| Guardar `config.toml` | Recarga en caliente |
+| Move the mouse to an edge hot zone (hot zone mode) | Open the drawer next to that zone, with animation |
+| Leave the panel and the zones (main view, opened by a zone, not pinned) | Close with animation after `close_delay_ms` |
+| Pin button in the drawer header | Keep the panel open when the mouse leaves (toggle, saved) |
+| Sliders button in the drawer header | Open Settings (application, zones, animation, boxes) |
+| *Back* / `×` in the drawer | Return to the main view / close the panel |
+| Mouse wheel inside the panel | Scroll the boxes when they do not fit |
+| *Copy IP* / speaker / slider / media controls / profile chip | Copy IP, mute, set volume, play-pause, apply profile… |
+| Mouse wheel over audio | ± `scroll_step` (0.02 by default) |
+| Middle click on audio | Toggle master mute |
+| Click or drag on the audio bar | Set absolute master volume |
+| Click on the audio icon/percentage | Open/close mixer and devices |
+| Click on network / telemetry / media | Open/close its panel |
+| Click on the clock | Open/close the calendar |
+| Click on profiles | Apply the next profile and cycle |
+| Click on `×` of a panel | Close the panel and restore the bar height |
+| Right click anywhere | Native menu (reload, configure panel, open config, quit) |
+| Save `config.toml` | Live reload |
 
-## Configuración
+## Configuration
 
-Referencia completa y comentada en [`config.example.toml`](config.example.toml). Resumen de secciones:
+Full commented reference in [`config.example.toml`](config.example.toml). Section summary:
 
-- `[window]`: `anchor` (`work_area`/`screen`), márgenes, `width` (640 por defecto), `height`, `acrylic`, `hide_tray`, `no_activate`.
-- `[theme]`: colores, `acrylic_wash`, `panel_opacity`, `corner_radius`, `font_body`, `font_display`, tamaños (`clock_size`, `date_size`, `volume_size`, `label_size`), `padding_x`, `padding_y`, `module_gap`.
+- `[window]`: `anchor` (`work_area`/`screen`), margins, `width` (640 by default), `height`, `acrylic`, `hide_tray`, `no_activate`.
+- `[theme]`: colors, `acrylic_wash`, `panel_opacity`, `corner_radius`, `font_body`, `font_display`, sizes (`clock_size`, `date_size`, `volume_size`, `label_size`), `padding_x`, `padding_y`, `module_gap`.
+- `[ui]`: `language` (`auto`, `es`, `en`).
 - `[modules]`: `order = ["net", "telemetry", "audio", "clock", "media", "profiles"]`.
 - `[clock]`: `format`, `date_format`, `show_date`, `show_week`.
 - `[volume]`: `scroll_step`, `poll_ms`.
@@ -226,182 +231,191 @@ Referencia completa y comentada en [`config.example.toml`](config.example.toml).
 - `[telemetry]`: `metrics`, `poll_ms`, `process_poll_ms`, `top_processes` (1–5).
 - `[media]`: `poll_ms`.
 - `[behavior]`: `pause_on_fullscreen`, `fullscreen_check_ms`.
-- `[hotzones]`: `enabled` (por defecto `true`), `thickness` (1–40), `zones` (`top_left`, `top_right`, `left_top`, `left_bottom`, `right_top`, `right_bottom`), `open_delay_ms` (0–2000), `close_delay_ms` (0–5000).
+- `[hotzones]`: `enabled` (`true` by default), `thickness` (1–40), `zones` (`top_left`, `top_right`, `left_top`, `left_bottom`, `right_top`, `right_bottom`), `open_delay_ms` (0–2000), `close_delay_ms` (0–5000).
 - `[animation]`: `enabled`, `duration_ms` (0–2000), `style` (`slide`, `fade`, `slide_fade`), `easing` (`linear`, `ease_out_cubic`, `ease_in_out_cubic`, `ease_out_back`).
-- `[drawer]`: `width` (300–640, por defecto 420), `margin` (0–80, por defecto 12).
+- `[drawer]`: `width` (300–640, default 420), `margin` (0–80, default 12), `pinned` (default `false`).
 - `[[profiles]]`: `name`, `output_device`, `input_device`, `refresh_hz`, `volume`.
 
-**Ajustes guardados desde la UI (`config.ui.toml`).** Lo que cambias en la pantalla de Ajustes (hot zones, animación y orden de boxs) se escribe en un archivo aparte junto al TOML principal: `config.toml` → `config.ui.toml` (en general, la misma ruta con la extensión cambiada a `ui.toml`). El TOML principal nunca se reescribe desde la app, así que conserva tus comentarios; el sidecar se aplica **encima** al arrancar y al recargar. Consecuencia: mientras exista ese sidecar, sus secciones (`hotzones`, `animation`, `drawer`, `modules`) tienen prioridad sobre el TOML principal; si quieres volver a controlarlas sólo desde `config.toml`, borra `config.ui.toml`. Un sidecar inválido se ignora con aviso (punto ámbar y stderr) conservando la configuración del TOML principal.
+**Settings saved from the UI (`config.ui.toml`).** Everything changed in the Settings screen (language, hot zones, animation, pin state and box order) is written to a separate file next to the main TOML: `config.toml` → `config.ui.toml` (in general, the same path with the extension replaced by `ui.toml`). The main TOML is never rewritten by the app, so your comments stay intact; the sidecar is applied **on top** at startup and on reload. While that sidecar exists, its sections (`ui`, `hotzones`, `animation`, `drawer`, `modules`) take priority over the main TOML; delete `config.ui.toml` if you want to control those sections from `config.toml` again. An invalid sidecar is ignored with a warning (amber dot and stderr) while keeping the main TOML configuration.
 
-Notas:
+Notes:
 
-- Para reemplazo total de la bandeja: `anchor = "screen"`, `hide_tray = true` y ajusta `margin_y` a la altura de tu barra de tareas. En Windows 11 con barra auto-oculta, `work_area` es más seguro.
-- Las hot zones usan el área de trabajo primaria efectiva (igual que `anchor = "work_area"`), por lo que no se activan sobre la franja de una barra de tareas auto-oculta.
-- Los formatos `%a`/`%A`/`%b` de `chrono` salen en inglés (no se activó `unstable-locales`); los numéricos no.
-- `acrylic = true` usa la silueta redondeada de DWM (≈ 8 px lógicos o recta si `corner_radius < 2`). Con `acrylic = false` el radio del TOML se respeta exacto.
+- For a full system-tray replacement: `anchor = "screen"`, `hide_tray = true` and adjust `margin_y` to your taskbar height. On Windows 11 with an auto-hidden taskbar, `work_area` is safer.
+- Hot zones use the effective primary work area (same as `anchor = "work_area"`), so they do not trigger on the strip of an auto-hidden taskbar.
+- `chrono`'s `%a`/`%A`/`%b` formats are English (the `unstable-locales` feature is not enabled); numeric ones are language-neutral. The drawer's own long date and calendar use the interface language.
+- `acrylic = true` uses DWM's rounded silhouette (≈ 8 logical px, or square if `corner_radius < 2`). With `acrylic = false` the TOML radius is honored exactly.
 
-## Estructura del proyecto
+## Project structure
 
 ```text
 traypop/
 ├── Cargo.toml / Cargo.lock
-├── build.rs                    # recursos Windows del .exe (icono y propiedades de versión)
-├── config.example.toml         # plantilla comentada (embebida con include_str!)
+├── build.rs                    # Windows .exe resources (icon and version info)
+├── config.example.toml         # commented template (embedded with include_str!)
 ├── LICENSE                     # MIT
 ├── README.md
-├── assets/                     # icon.png / icon.ico / icon-64.rgba (icono de la app)
+├── assets/                     # icon.png / icon.ico / icon-64.rgba (app icon)
 ├── installer/
-│   ├── traypop.iss             # script de Inno Setup 6 (instalador por usuario)
-│   └── LEEME.txt               # guía que muestra el instalador al terminar
+│   ├── traypop.iss             # Inno Setup 6 script (per-user installer, English/Spanish)
+│   ├── LEEME.txt               # bilingual guide shown by the installer
+│   └── RELEASE_NOTES.md        # release notes template ({{VERSION}})
 ├── scripts/
-│   └── build-installer.ps1     # compila release + instalador + SHA-256 en dist\
+│   └── build-installer.ps1     # release build + Inno Setup + portable ZIP + SHA-256 in dist\
 ├── .github/workflows/
-│   ├── ci.yml                  # fmt, clippy y tests en windows-latest
-│   └── release.yml             # build + Inno Setup + atestación + release al empujar un tag v*
+│   ├── ci.yml                  # fmt, clippy and tests on windows-latest
+│   └── release.yml             # build + installer + ZIP + attestation + release on v* tags
 ├── docs/
-│   ├── ARQUITECTURA.md
-│   └── screenshots/            # capturas usadas en este README
+│   ├── ARQUITECTURA.md         # architecture notes (Spanish)
+│   └── screenshots/            # images used in this README
 └── src/
-    ├── main.rs                 # CLI, DPI, icono, NativeOptions, arranque y apagado seguro
-    ├── app.rs                  # eframe::App: barra clásica, drawer animado, hot zones, perfiles, game mode, hot reload
-    ├── config.rs               # modelo serde, defaults, validación, carga y sidecar de ajustes de UI
-    ├── config_watcher.rs       # notify sobre el directorio + debounce
-    ├── state.rs                # contratos backend↔UI (Audio/Network/Telemetry/MediaSnapshot)
-    ├── platform/               # backend Windows puro (sin egui)
-    │   ├── audio.rs            # WASAPI maestro, sesiones, dispositivos, IPolicyConfig
+    ├── main.rs                 # CLI, DPI, icon, NativeOptions, startup and safe shutdown
+    ├── app.rs                  # eframe::App: classic bar, animated drawer, hot zones, profiles, game mode, live reload
+    ├── config.rs               # serde model, defaults, validation, loading and UI sidecar
+    ├── config_watcher.rs       # notify on the parent directory + debounce
+    ├── i18n.rs                 # interface languages (Spanish / English) and text selector
+    ├── state.rs                # backend↔UI contracts (Audio/Network/Telemetry/MediaSnapshot)
+    ├── platform/               # pure Windows backend (no egui)
+    │   ├── audio.rs            # WASAPI master, sessions, devices, IPolicyConfig
     │   ├── network.rs          # IpHelper (GetIfTable2/GetAdaptersAddresses) + WLAN
-    │   ├── telemetry.rs        # CPU/RAM/PDH GPU + procesos + TerminateProcess
-    │   ├── media.rs            # SMTC WinRT en hilo propio
-    │   ├── hotzones.rs         # sondeo de zonas sensibles (GetCursorPos) y geometría del croquis
-    │   ├── display.rs          # tasa de refresco (ChangeDisplaySettingsExW)
-    │   ├── foreground.rs       # detección de pantalla completa
-    │   ├── clipboard.rs        # copiar texto (Win32)
-    │   ├── process.rs          # nombre de proceso por PID
+    │   ├── telemetry.rs        # CPU/RAM/PDH GPU + processes + TerminateProcess
+    │   ├── media.rs            # SMTC WinRT on its own thread
+    │   ├── hotzones.rs         # hot zone polling (GetCursorPos) and sketch geometry
+    │   ├── locale.rs           # Windows display language (GetUserDefaultUILanguage)
+    │   ├── autostart.rs        # "Start with Windows" (HKCU\...\Run\traypop)
+    │   ├── display.rs          # refresh rate (ChangeDisplaySettingsExW)
+    │   ├── foreground.rs       # fullscreen detection
+    │   ├── clipboard.rs        # copy text (Win32)
+    │   ├── process.rs          # process name by PID
     │   ├── tray.rs             # TrayNotifyWnd + panic hook + Ctrl+C
-    │   └── win32.rs            # estilos, DWM, anclaje/DPI, geometría del drawer, subclase WM_NCACTIVATE, menú, AcrylicBackdrop
-    └── ui/                     # presentación (egui); sin Win32 ni COM
-        ├── theme.rs            # tokens + carga de fuentes configurables
-        ├── icons.rs            # iconos vectoriales (altavoz, wifi, ethernet, nota, etc.)
-        ├── widgets.rs          # botones, slider, barras, truncado, formato de velocidad
-        ├── drawer.rs           # panel desplegable: cabecera y boxs de información
-        ├── settings.rs         # pantalla de Ajustes (zonas, animación, orden de boxs)
-        ├── modules/            # módulos compactos de la barra clásica
+    │   └── win32.rs            # styles, DWM, WM_NCACTIVATE subclass, anchoring/DPI, drawer geometry, menu, AcrylicBackdrop
+    └── ui/                     # presentation (egui); no Win32 or COM
+        ├── theme.rs            # tokens + configurable font loading
+        ├── icons.rs            # vector icons (speaker, wifi, ethernet, note, pin, etc.)
+        ├── widgets.rs          # buttons, slider, bars, truncation, speed formatting
+        ├── drawer.rs           # slide-out panel: header (pin/settings/close/back) and info boxes
+        ├── settings.rs         # Settings screen (application, zones, animation, boxes)
+        ├── modules/            # compact modules of the classic bar
         │   ├── clock.rs, volume.rs, network.rs, telemetry.rs, media.rs, profiles.rs
-        └── panels/             # paneles desplegables de la barra clásica
+        └── panels/             # classic bar panels
+            ├── mod.rs          # shared panel shell (header, close, separator)
             ├── mixer.rs, network.rs, calendar.rs, telemetry.rs, media.rs
 ```
 
-Separación estricta: `ui/**` no importa `windows`; `platform/**` no pinta ni conoce egui. El detalle de flujos, contratos y decisiones está en [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md).
+Strict separation: `ui/**` never imports `windows`; `platform/**` does not draw and knows nothing about egui (only the `egui::Context` handle the workers use to request repaints). Flows, contracts and decisions are detailed in [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) (Spanish).
 
-## Dependencias (`Cargo.toml`)
+## Dependencies (`Cargo.toml`)
 
-| Crate | Versión | Features | Uso |
+| Crate | Version | Features | Use |
 |---|---|---|---|
-| `eframe` | 0.38.1 | `glow`, `default_fonts` (sin defaults) | Render OpenGL; sin `wgpu`, `accesskit`, `clipboard` ni backend web |
-| `windows` | 0.101.0 | `std` + WinRT (`Foundation`, `Foundation_Collections`, `Media_Control`, `Media_MediaProperties`) + features Win32 acotadas | Core Audio, IpHelper, WLAN, PDH, procesos, DWM, display, portapapeles, SMTC |
-| `chrono` | 0.4.46 | `clock`, `std` | Hora local y calendario |
-| `serde` / `toml` | 1.0.230 / 1.2.3 | `derive`+`std` / `parse`+`serde` | Configuración |
-| `notify` | 9.0.1 | sin defaults | Hot reload (`ReadDirectoryChangesW`) |
-| `raw-window-handle` | 0.6.2 | — | Obtener `HWND` desde `CreationContext` |
-| `winresource` (build) | 0.1 | — | Icono y propiedades de versión del `.exe` (`build.rs`, sólo Windows) |
+| `eframe` | 0.38.1 | `glow`, `default_fonts` (no defaults) | OpenGL rendering; no `wgpu`, `accesskit`, `clipboard` or web backend |
+| `windows` | 0.101.0 | `std` + WinRT (`Foundation`, `Foundation_Collections`, `Media_Control`, `Media_MediaProperties`) + selected Win32 features | Core Audio, IpHelper, WLAN, PDH, processes, DWM, registry, display language, display, clipboard, SMTC |
+| `chrono` | 0.4.46 | `clock`, `std` | Local time and calendar |
+| `serde` / `toml` | 1.0.230 / 1.2.3 | `derive`+`std` / `parse`+`serde` | Configuration |
+| `notify` | 9.0.1 | no defaults | Live reload (`ReadDirectoryChangesW`) |
+| `raw-window-handle` | 0.6.2 | — | Get the `HWND` from `CreationContext` |
+| `winresource` (build) | 0.1 | — | Icon and version info of the `.exe` (`build.rs`, Windows only) |
 
-Perfil release: `opt-level = "s"`, `lto = "fat"`, `codegen-units = 1`, `strip = "symbols"`, `panic = "unwind"` (necesario para restaurar la bandeja en `Drop`/panic).
+Release profile: `opt-level = "s"`, `lto = "fat"`, `codegen-units = 1`, `strip = "symbols"`, `panic = "unwind"` (needed to restore the tray on `Drop`/panic).
 
-## Rendimiento medido
+## Measured performance
 
-Build `--release` con `traypop.exe` (icono y versión incrustados), Windows 11 Pro 26200, RTX 4070 Ti SUPER, 2560×1440, `config.example.toml` con todos los servicios activos (audio, red, telemetría+procesos, SMTC, hot zones y comprobación de pantalla completa):
+Release build, Windows 11 Pro 26200, RTX 4070 Ti SUPER, 2560×1440, `config.example.toml` with every service active (audio, network, telemetry+processes, SMTC, hot zones and fullscreen check):
 
-| Métrica | Resultado |
+| Metric | Result |
 |---|---|
-| Binario (`traypop.exe`, release v0.1.1 compilada en CI) | **5,39 MB** (5 650 944 bytes); 5,46 MB (5 725 184 bytes) en la build local con Rust 1.100.1 |
-| Instalador (`traypop-0.1.1-windows-x86_64-setup.exe`) | **3,83 MB** (4 010 570 bytes; compresión LZMA2/máx de Inno Setup) |
-| Portable (`traypop-0.1.1-windows-x86_64-portable.zip`) | **2,42 MB** (2 536 781 bytes; ZIP con `traypop.exe`, README, LICENSE y plantilla) |
-| Arranque en modo hot zones | ventana (oculta) creada a los **20–35 ms** de iniciar el proceso (3 arranques en caliente) |
-| Arranque en modo clásico (`enabled = false`) | barra visible a los **126–155 ms** (3 arranques en caliente, medido desde la creación del proceso) |
-| Primera apertura por zona (80 ms de retardo + 220 ms de animación) | ventana visible a los **198–230 ms** de entrar en la zona; animación completa en ~430 ms |
-| CPU en reposo en modo hot zones (oculto) | **141–188 ms por 15 s** ≈ 0,9–1,3 % de un núcleo (worker de zonas a 25 ms + 4 workers) |
-| CPU con el drawer abierto y el ratón dentro | **312 ms por 15 s** ≈ 2,1 % de un núcleo (respaldo de repintado a 5 fps + workers) |
-| CPU en modo clásico (barra visible) | **94 ms por 15 s** ≈ 0,6 % de un núcleo |
-| Memoria recién arrancado (hot zones, acrílico aún sin crear) | WS 79,1–81,4 MB · Private 69,9–73,9 MB |
-| Memoria tras abrir/cerrar el drawer (acrílico creado) | WS 93,6–97,4 MB · Private 87,5–93,1 MB · WS privado 55,9–59,7 MB |
-| Memoria en modo clásico | WS 85,3 MB · Private 77,8 MB · WS privado 47,9 MB |
-| Hilos / handles | 20–21 / 438–443 |
+| Binary (`traypop.exe`, v0.2.0 local build) | **5.49 MB** (5 754 880 bytes) |
+| Installer (`traypop-0.2.0-windows-x86_64-setup.exe`) | **3.85 MB** (4 041 974 bytes; Inno Setup LZMA2/max) |
+| Portable ZIP (`traypop-0.2.0-windows-x86_64-portable.zip`) | **2.45 MB** (2 572 941 bytes) |
+| Startup in hot zone mode | hidden window created **20–35 ms** after process start (3 warm runs) |
+| Startup in classic mode (`enabled = false`) | bar visible at **126–155 ms** (3 warm runs, measured from process creation) |
+| First open from a zone (80 ms delay + 220 ms animation) | window visible at **198–230 ms** after entering the zone; full animation in ~430 ms |
+| CPU idle in hot zone mode (hidden) | **141–188 ms per 15 s** ≈ 0.9–1.3 % of one core (25 ms zone worker + 4 workers) |
+| CPU with the drawer open and mouse inside | **312 ms per 15 s** ≈ 2.1 % of one core (5 fps repaint fallback + workers) |
+| CPU in classic mode (bar visible) | **94 ms per 15 s** ≈ 0.6 % of one core |
+| Memory right after start (hot zones, acrylic helper not created yet) | WS 79–81 MB · private 70–74 MB |
+| Memory after opening/closing the drawer (acrylic helper created) | WS 94–97 MB · private 88–93 MB · private WS 56–60 MB |
+| Memory in classic mode | WS 85.3 MB · private 77.8 MB · private WS 47.9 MB |
+| Threads / handles | 20–21 / 438–443 |
 
-### Sobre la meta de < 15 MB y < 100 ms
+### About the < 15 MB and < 100 ms goals
 
-- **RAM:** no se cumple con `eframe` + OpenGL y cinco workers. Recién arrancado en modo hot zones ocupa 79–81 MB de WS (70–74 MB privados) y, tras crearse la ventana auxiliar de acrílico al abrir el drawer, sube a 94–97 MB de WS (88–93 MB privados; WS privado 56–60 MB). En modo clásico se queda en 85,3 MB de WS / 77,8 MB privados / 47,9 MB de WS privado. El grueso sigue siendo el contexto gráfico/driver, más WinRT/PDH y los hilos. Para bajar de 15 MB hay que sustituir egui por Win32 + Direct2D/DirectWrite o GDI; el backend y la configuración actuales se podrían conservar.
-- **Arranque:** la ventana oculta del modo hot zones está lista en 20–35 ms; la barra visible del modo clásico tarda 126–155 ms en aparecer (incluye crear el contexto OpenGL y pintar el primer frame). El primer arranque en frío medido en la versión anterior fue de 190 ms por carga de DLLs/contexto.
-- **CPU:** en modo hot zones oculto el hilo de UI duerme; el gasto extra frente al modo clásico (~0,4–0,7 % de un núcleo) es el sondeo de `GetCursorPos` cada 25 ms del worker de zonas. Con el drawer abierto se añade el respaldo de repintado a 5 fps (el autocierre ya no sondea a 25 fps: el evento de salida del ratón despierta a egui y se programa un único repintado para el vencimiento de `close_delay_ms`). En modo juego/pantalla completa todos los workers se pausan y la CPU cae prácticamente a 0. Para reducir más en reposo se puede subir `poll_ms`/`process_poll_ms`, desactivar hot zones o quitar módulos/servicios.
-- Las cifras dependen de la máquina, GPU, sesión y número de procesos; mide en tu equipo.
+- **RAM:** not met with `eframe` + OpenGL and five workers. Right after start in hot zone mode it uses 79–81 MB WS (70–74 MB private); once the acrylic helper window is created on first drawer open it grows to 94–97 MB WS (88–93 MB private; 56–60 MB private WS). Classic mode stays at 85.3 MB WS / 77.8 MB private / 47.9 MB private WS. Most of it is still the graphics context/driver plus WinRT/PDH and the threads. To go below 15 MB, egui would have to be replaced by Win32 + Direct2D/DirectWrite or GDI; the backend and configuration could be kept.
+- **Startup:** the hidden hot zone window is ready in 20–35 ms; the classic bar takes 126–155 ms to show up (creating the OpenGL context and painting the first frame). The first cold start measured in an earlier version took 190 ms due to DLL/context loading.
+- **CPU:** in hidden hot zone mode the UI thread sleeps; the extra cost over classic mode (~0.4–0.7 % of a core) is the zone worker polling `GetCursorPos` every 25 ms. With the drawer open there is a 5 fps repaint fallback (auto-close no longer polls at 25 fps: the mouse-leave event wakes egui and a single repaint is scheduled for the end of `close_delay_ms`). In game/fullscreen mode every worker pauses and CPU drops to practically 0. To reduce idle CPU further, raise `poll_ms`/`process_poll_ms`, turn hot zones off or remove modules/services.
+- **Animation smoothness:** during the open animation `GetWindowRect` sampled every ~1 ms shows 14 distinct positions in ~200 ms (one every ~15 ms, ~64 fps) with the vsync-driven loop, versus 7 positions in ~190 ms (~32 fps) with the previous fixed 16 ms timer. Window moves are skipped when the placement did not change (fade-only frames).
+- Figures depend on the machine, GPU, session and process count; measure on your own hardware.
 
-## Transparencia y acrílico
+## Transparency and acrylic
 
-- **`acrylic = false`** está verificado de extremo a extremo: el framebuffer OpenGL compone alfa por píxel, con esquinas redondeadas reales y el radio exacto del TOML. Es el modo recomendado para OLED puro (`background = "#000000"`).
-- **`acrylic = true`** crea una ventana auxiliar nativa sin GPU con `DWMWA_SYSTEMBACKDROP_TYPE = DWMSBT_TRANSIENTWINDOW` justo detrás del overlay (DWM no compone bien el backdrop sobre el surface OpenGL; es el mismo motivo por el que GPUI/Zed usa la API oficial DWM en su renderer). La API se validó con una ventana de prueba nativa (blur real sobre franjas de colores). Durante la sesión de pruebas este equipo pasó a un estado de fallback de DWM (gris sólido) y no fue posible revalidar el blur sobre el helper; si eso ocurre, usa `acrylic = false`.
-- El acrílico no inyecta DLLs en `explorer.exe` ni usa APIs indocumentadas.
-- Con el drawer, los estilos con fundido (`fade` / `slide_fade`) ocultan el acrílico durante la animación (no puede fundirse con el overlay) y lo muestran al completar la apertura; `slide` puro lo mantiene alineado en cada frame. El overlay es transparente por píxel, así que el fundido se ve igual con `acrylic = true` o `false`.
+- **`acrylic = false`** is verified end to end: the OpenGL framebuffer composites alpha per pixel, with real rounded corners and the exact radius from the TOML. Recommended for pure OLED (`background = "#000000"`).
+- **`acrylic = true`** creates a native GPU-less helper window with `DWMWA_SYSTEMBACKDROP_TYPE = DWMSBT_TRANSIENTWINDOW` right behind the overlay (DWM does not compose the backdrop reliably over an OpenGL surface; the same reason GPUI/Zed uses the official DWM API in its renderer). The API was validated with a native test window (real blur over color strips). During the test session this machine switched to a DWM fallback state (solid gray) and the blur could not be re-validated over the helper; if that happens to you, use `acrylic = false`.
+- Acrylic never injects DLLs into `explorer.exe` and uses no undocumented APIs for it.
+- With the drawer, fade styles (`fade` / `slide_fade`) hide the acrylic during the animation (it cannot blend with the overlay) and show it once the opening completes; pure `slide` keeps it aligned on every frame. The overlay is per-pixel transparent, so the fade looks the same with `acrylic = true` or `false`.
 
-## Limitaciones y notas honestas
+## Honest limitations and notes
 
-- **Hot zones:** sólo se definen en el monitor primario y sobre su área de trabajo efectiva; no hay zona en el borde inferior. El sondeo es de 25 ms (latencia mínima ≈ 25 ms + `open_delay_ms`), así que un roce muy rápido contra el borde puede no abrir el panel. Las zonas no se dibujan en pantalla (son invisibles) y se eligen entre las seis del croquis.
-- **Detección de pantalla completa en modo hot zones:** con el drawer cerrado el hilo de UI duerme hasta que llega un evento de zona, el watcher o el fin de una pausa; la comprobación de primer plano se hace al despertar, antes de abrir. Si una app pasa a pantalla completa con el drawer abierto, se oculta y se descarta el drawer en la siguiente comprobación (`fullscreen_check_ms`).
-- **Autocierre:** sólo aplica al Dashboard abierto por una zona; Ajustes y las aperturas desde *Configurar panel…* no se cierran solos (hay que usar la X o *Volver*). Si al volver de Ajustes al Dashboard el ratón queda fuera del panel, el autocierre empieza a contar.
-- **Sidecar `config.ui.toml`:** mientras exista, sus secciones `hotzones`, `animation`, `drawer` y `modules` tienen prioridad sobre `config.toml`; si editas esas secciones en el TOML principal no verás el cambio hasta borrar el sidecar. La app nunca reescribe `config.toml`.
-- **Ajustes:** la UI permite duración de animación 0–600 ms (el TOML admite hasta 2000) y grosor de zona 1–40; no hay reordenación por arrastre (se usan ↑/↓) ni botón de restablecer valores. Los cambios se aplican y guardan al instante, sin botón Guardar.
-- **Scroll del drawer:** está implementado (rueda + barra de scroll) para pantallas donde el contenido no cabe; en el equipo de pruebas (2560×1440 al 100 %) el contenido máximo cabe entero, así que no se ejercitó con contenido desbordado.
-- **Temperatura GPU:** no se muestra; se muestran uso de GPU y VRAM dedicada vía PDH. Leer temperatura requiere NVML/ADL o similar (dependencia externa).
-- **Wi-Fi:** la señal se consulta con WLAN API; el equipo de pruebas no tenía adaptador Wi-Fi, por lo que sólo se validó la ruta Ethernet/virtual. Los adaptadores virtuales activos (ZeroTier, VirtualBox, etc.) también aparecen en el panel de red.
-- **Sesiones de audio:** el panel mezclador clásico no tiene scroll; si hay más sesiones/dispositivos de los que caben, se muestran los primeros (dispositivos ordenados con el predeterminado primero; sesiones por nombre).
-- **Red:** el panel clásico muestra como máximo tres adaptadores activos.
-- **Multimedia:** el nombre de la app de origen depende de lo que publique SMTC; se probó play/pausa y anterior/siguiente comparten la misma vía `TrySkip*Async`.
-- **Perfiles:** al cambiar la tasa de refresco, Windows puede reposicionar el cursor momentáneamente. Los filtros de dispositivo coinciden por id exacto o subcadena del nombre (sin distinguir mayúsculas).
-- **Monitor único:** el anclaje, las zonas y el drawer usan el monitor primario.
-- **Sin instancia única:** dos instancias podrían pelearse por `TrayNotifyWnd`.
-- **Calendario:** sin navegación por teclado ni selección de fechas; sólo mes anterior/siguiente/Hoy.
-- **Idioma:** textos de UI en español; nombres de día/mes de `chrono` en inglés si se usan `%a/%A/%b`.
+- **Hot zones:** only on the primary monitor and its effective work area; there is no zone on the bottom edge. Polling is 25 ms (minimum latency ≈ 25 ms + `open_delay_ms`), so a very fast brush against the edge may not open the panel. Zones are invisible and chosen from the six in the sketch.
+- **Fullscreen detection in hot zone mode:** with the drawer closed the UI thread sleeps until a zone event, the watcher or the end of a pause wakes it; the foreground check runs on wake-up, before opening. If an app goes fullscreen while the drawer is open, it hides and discards the drawer on the next check (`fullscreen_check_ms`).
+- **Auto-close:** only applies to the Dashboard opened by a zone, and only while the pin is off; Settings and panels opened from *Configure panel…* never close by themselves (use × or *Back*). After returning from Settings to the Dashboard, if the mouse is outside the panel the auto-close starts counting. The pin state is global (saved in `config.ui.toml`), not per zone.
+- **Sidecar `config.ui.toml`:** while it exists, its sections `ui`, `hotzones`, `animation`, `drawer` and `modules` take priority over `config.toml`; edits to those sections in the main TOML are not visible until you delete the sidecar. The app never rewrites `config.toml`.
+- **Settings UI:** the slider allows 0–600 ms of animation duration (the TOML accepts up to 2000) and zone thickness 1–40; there is no drag-and-drop reordering (↑/↓ buttons) and no "reset to defaults" button. Changes are applied and saved instantly, with no Save button.
+- **Language:** Spanish and English are available. `auto` only distinguishes Spanish vs. everything-else (English), it does not read other Windows languages. Switching the language does not rewrite `config.toml` dates (their `chrono` formats stay as configured).
+- **Start with Windows:** writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\traypop` with the path of the running executable. If you move the portable exe, toggle it off and on again (the app reports it as off if the registry entry points to another path). The installer removes the entry on uninstall.
+- **Drawer scroll:** implemented (mouse wheel + scrollbar) for screens where the content does not fit; on the test machine (2560×1440 at 100 %) everything fits (the Settings screen was raised to 940 logical px for the new Application section), so scrolling with overflowing content was not exercised live.
+- **GPU temperature:** not shown; GPU usage and dedicated VRAM come from PDH. Reading temperature needs NVML/ADL or similar (external dependency).
+- **Wi-Fi:** signal is queried through the WLAN API; the test machine had no Wi-Fi adapter, so only the Ethernet/virtual path was validated. Active virtual adapters (ZeroTier, VirtualBox, etc.) also show up in the network panel.
+- **Audio sessions:** the classic mixer panel has no scrolling; if there are more sessions/devices than fit, the first ones are shown (devices sorted with the default first; sessions by name).
+- **Network:** the classic panel shows at most three active adapters.
+- **Media:** the source app name depends on what SMTC publishes; play/pause and previous/next were tested and share the same `TrySkip*Async` path.
+- **Profiles:** changing the refresh rate may make Windows reposition the cursor momentarily. Device filters match by exact id or name substring (case-insensitive).
+- **Single monitor:** anchoring, hot zones and the drawer use the primary monitor.
+- **No single instance:** two instances could fight over `TrayNotifyWnd` (and the `Run` value).
+- **Calendar:** no keyboard navigation or date selection; only previous/next month and Today.
+- **Unsigned binary:** SmartScreen may warn; heuristic engines also flag unsigned installers (this is why Rustyard installs from the portable ZIP).
 
-## Verificación realizada
+## Verification performed
 
-- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` y **28 tests unitarios** en verde (incluye geometría de las seis zonas, escalado DPI, áreas degeneradas y round-trip/validación del sidecar de UI).
-- Pruebas manuales en Windows 11 (release final y build debug):
+- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and **31 unit tests** green (adds zone geometry, DPI scaling, degenerate areas, UI sidecar round-trip/validation including `language` and `pinned`, language resolution and translated labels, Windows autostart path matching, calendar month titles in both languages).
+- Manual tests on Windows 11 (final release and debug builds):
   - **Hot zones + drawer (release):**
-    - apertura por las zonas `top_left`, `top_right`, `right_bottom` y `left_bottom` anclando el panel en la esquina correcta (p. ej. `top_right` → 2128,12–2548,686; `right_bottom` → 2128,706–2548,1380) con la ventana visible a los 198–230 ms de entrar en la zona;
-    - animación de deslizamiento verificada muestreando `GetWindowRect` cada ~30 ms: borde superior `y = −525 → −320 → −173 → −71 → −19 → 5 → 11 → 12`; borde derecho `x = 2537 → 2392 → 2283 → 2208 → 2163 → 2138 → 2133 → 2128`;
-    - autocierre con `close_delay_ms = 300`: con el ratón dentro permanece abierto; al salir sigue visible a 124–232 ms, empieza a cerrarse a ~300 ms (`y = 3` / `x = 2134`) y queda oculto a los ~540–640 ms; con `close_delay_ms = 5000` (debug) seguía visible a 1,5 s y oculto a 6,1 s; al volver a entrar durante el cierre (400 ms fuera) se cancela y reabre;
-    - la X cierra siempre; Ajustes no se autocierra (1,5 s con el ratón fuera y sigue abierto); *Volver* regresa al Dashboard y, al salir el ratón, se autocierra (oculto a 1,2 s);
-    - boxs del dashboard con datos reales: Red (IP 192.168.4.2, puerta, *Copiar IP*), Rendimiento (CPU/RAM/GPU), Audio (100 %, G733, deslizador), Reloj (hora, semana 52, fecha larga) y Multimedia (título/artista/álbum de SMTC con controles);
-  - **Ajustes y persistencia:**
-    - cambiar estilo (`slide`), duración (266 ms), eliminar Red y subir Audio desde la UI escribe el sidecar y, tras reiniciar, el panel muestra Audio → Rendimiento → Reloj → Multimedia sin Red;
-    - dejar una sola zona (`right_bottom`) desde la UI: se impide quitar la última mientras hot zones está activo; el sidecar guardado refleja `zones = ["right_bottom"]`;
-    - activar hot zones desde Ajustes en modo clásico guarda `enabled = true` y, al cerrar con la X, el overlay se oculta;
-  - **Menú contextual y modo clásico:**
-    - *Configurar panel…* abre Ajustes (barra clásica → drawer 2128,12–2548,832 → *Volver* → Dashboard 2128,12–2548,686 → X → barra 1910,1320–2550,1384); desde el drawer abierto por zona también abre Ajustes;
-    - la subclase `WM_NCACTIVATE` elimina la barra de título clásica que Windows pintaba sobre la app mientras el menú nativo estaba abierto (verificado con capturas antes/después en clásico y hot zones);
-  - **Instalador y nombre `traypop` (release 0.1.0):**
-    - instalación silenciosa del `traypop-0.1.0-windows-x86_64-setup.exe` (`/VERYSILENT`): código de salida 0; instala `traypop.exe` (ProductName `traypop`, versión 0.1.0.0), `config.example.toml`, `README.md`, `LICENSE`, `LEEME.txt`, `unins000.exe/.dat` en `%LOCALAPPDATA%\Programs\traypop`; crea `traypop.lnk` en el menú Inicio del usuario y la entrada `traypop 0.1.0` (Publisher `roninwuajkja`, DisplayIcon y UninstallString correctos) en `HKCU\...\Uninstall`; sin UAC;
-    - el `traypop.exe` instalado sin argumentos crea `%APPDATA%\traypop\config.toml`, arranca oculto y abre el panel al pasar el ratón por `top_left` (título «traypop» en la cabecera); capturas nuevas en `docs/screenshots/`;
-    - desinstalación silenciosa (`unins000.exe /VERYSILENT`): elimina la carpeta de instalación, el acceso directo, la clave de desinstalación y `%APPDATA%\traypop`;
-  - **Publicación (GitHub):**
-    - repositorio público [roninwuajkja/traypop](https://github.com/roninwuajkja/traypop) con CI (`ci.yml`: fmt, clippy y 28 tests en `windows-latest`) y `release.yml` (tests, `cargo build --release --locked`, Inno Setup, ZIP portable, atestación con `actions/attest-build-provenance@v4` y `gh release create`);
-    - releases [v0.1.0](https://github.com/roninwuajkja/traypop/releases/tag/v0.1.0) y [v0.1.1](https://github.com/roninwuajkja/traypop/releases/tag/v0.1.1) (vigente, marcada *Latest*): la v0.1.1 publica `traypop-0.1.1-windows-x86_64-setup.exe` (4 010 570 bytes; SHA-256 `de524d52…b0b8e7`), `traypop-0.1.1-windows-x86_64-portable.zip` (2 536 781 bytes; SHA-256 `e706ddb8…3640ba`) y los `.sha256` de ambos; hashes comprobados tras descargar y `gh attestation verify` correcto en los dos archivos;
-    - `traypop.exe --version` imprime `traypop 0.1.1` y `--help` lista el uso (ambos con código 0, sin crear configuración ni ventana);
-    - ZIP portable descargado y descomprimido: `traypop.exe --version` → `traypop 0.1.1`; instalación silenciosa del instalador descargado de la release y **actualización in-place 0.1.0 → 0.1.1** correcta (versión de archivo y de *Aplicaciones instaladas* = 0.1.1), acceso directo en el menú Inicio, arranque oculto, apertura por zona `top_left`, creación de `%APPDATA%\traypop\config.toml` y cierre con X;
+    - opening from `top_left`, `top_right`, `right_bottom` and `left_bottom` anchors the panel to the right corner (e.g. `top_right` → 2128,12–2548,686; `right_bottom` → 2128,706–2548,1380), visible 198–230 ms after entering the zone;
+    - slide animation verified by sampling `GetWindowRect` every ~30 ms: top edge `y = −525 → −320 → −173 → −71 → −19 → 5 → 11 → 12`; right edge `x = 2537 → 2392 → 2283 → 2208 → 2163 → 2138 → 2133 → 2128`; v0.2.0 vsync loop sampled every ~1 ms: 14 distinct positions in ~200 ms (`y = −621 → −510 → −389 → −306 → −220 → −163 → −107 → −72 → −38 → −16 → −3 → 6 → 10 → 12`);
+    - auto-close with `close_delay_ms = 300`: stays open while the mouse is inside; after leaving it is still visible at 124–232 ms, starts closing at ~300 ms (`y = 3` / `x = 2134`) and is hidden by ~540–640 ms; with `close_delay_ms = 5000` (debug) still visible at 1.5 s and hidden at 6.1 s; re-entering during the close (400 ms outside) cancels and reopens;
+    - **pin:** clicking the pin button writes `pinned = true` to the sidecar; with the mouse outside for 1.5 s the drawer stays open; clicking it again writes `pinned = false` and the auto-close works again from the next mouse leave;
+    - × always closes; Settings never auto-closes (1.5 s with the mouse outside and still open); *Back* returns to the Dashboard and leaving then auto-closes (hidden at 1.2 s);
+    - boxes with real data: Network (IP 192.168.4.2, gateway, *Copy IP*), Performance (CPU/RAM/GPU), Audio (100 %, G733, slider), Clock (time, week 52, long date) and Media (SMTC title/artist/album with controls);
+  - **Settings, language, autostart and persistence:**
+    - changing style (`slide`), duration (266 ms), removing Network and moving Audio up from the UI writes the sidecar and after a restart the panel shows Audio → Performance → Clock → Media without Network;
+    - leaving a single zone (`right_bottom`) from the UI: removing the last one is prevented while hot zones are enabled; the saved sidecar reflects `zones = ["right_bottom"]`;
+    - enabling hot zones from Settings in classic mode saves `enabled = true` and closing with × hides the overlay;
+    - **language:** with Windows in Spanish, `auto` resolves to Spanish (drawer "Configuración", zone labels "Superior izq."…); clicking *English* in Settings switches the whole UI instantly (drawer "Settings", "Start with Windows", "HOT ZONES (SCREEN EDGES)", "1. Network"…) and saves `language = "en"`; with `language = "en"` in the config the English UI was verified end to end (box titles NETWORK / PERFORMANCE / AUDIO / CLOCK / MEDIA, "Week 52", "Sunday", "December 27, 2026", "Copy IP", "Gateway"); the native context menu is translated too;
+    - **start with Windows:** toggling it on writes `Run\traypop = "<ruta>\traypop.exe"` (verified for the debug exe and for the installed exe in `%LOCALAPPDATA%\Programs\traypop`), toggling it off deletes the value; uninstalling removes it as well;
+  - **Context menu and classic mode:**
+    - *Configure panel…* opens Settings (classic bar → drawer → *Back* → Dashboard → × → classic bar); it also opens Settings from a drawer opened by a zone;
+    - the `WM_NCACTIVATE` subclass removes the classic title bar strip Windows painted over the app while the native menu was open (verified with before/after captures in classic and hot zone modes);
+  - **Installer and name `traypop` (0.1.0 → 0.1.1 → 0.2.0):**
+    - silent install of the release installer (`/VERYSILENT`): exit code 0; installs `traypop.exe` (ProductName `traypop`, version 0.2.0), `config.example.toml`, `README.md`, `LICENSE`, `LEEME.txt`, `unins000.exe/.dat` into `%LOCALAPPDATA%\Programs\traypop`; creates `traypop.lnk` in the user's Start Menu and the `traypop 0.2.0` entry (Publisher `roninwuajkja`) in `HKCU\...\Uninstall`; no UAC; in-place upgrade 0.1.0 → 0.1.1 → 0.2.0 verified (file and *Apps & Features* version); installer UI available in English and Spanish;
+    - `traypop.exe --version` prints `traypop 0.2.0` and `--help` lists usage (both exit 0 without creating settings or a window); the portable ZIP's `traypop.exe` reports the same version;
+    - silent uninstall (`unins000.exe /VERYSILENT`): removes the install folder, the Start Menu shortcut, the uninstall key, `%APPDATA%\traypop` and the autostart value;
+  - **GitHub publication:**
+    - public repository [roninwuajkja/traypop](https://github.com/roninwuajkja/traypop) with CI (`ci.yml`: fmt, clippy and unit tests on `windows-latest`) and `release.yml` (tests, `cargo build --release --locked`, Inno Setup, portable ZIP, attestation with `actions/attest-build-provenance@v4` and `gh release create`);
+    - releases [v0.1.0](https://github.com/roninwuajkja/traypop/releases/tag/v0.1.0), [v0.1.1](https://github.com/roninwuajkja/traypop/releases/tag/v0.1.1) and v0.2.0 (latest): installer, portable ZIP and their `.sha256`; hashes checked after download and `gh attestation verify` OK;
   - **Rustyard ([PR #662](https://github.com/rustyardorg/rustyard/pull/662)):**
-    - comprobación automática de la v0.1.0: Provenance ✅, Source commit ✅, Dependencies ✅, Red flags ✅, Publisher ➖ (cuenta con menos de 90 días), Build match ➖, VirusTotal ❌ (APEX, Cylance y DeepInstinct marcaban el `.exe` de Inno Setup: 3 de 63 motores; el límite es 2);
-    - la v0.1.1 añade el ZIP portable y el manifiesto instala desde él (`type = "zip"`, `asset_pattern = "traypop-*-windows-x86_64-portable.zip"`). Nueva comprobación (commit `ce22919` del fork): **VirusTotal ✅ 0 de 64 motores**, Provenance ✅, Source commit ✅, Dependencies ✅, Red flags ✅ (41 archivos), Build match ✅ (40 crates del ZIP en `Cargo.lock`), Publisher ➖, Sandbox ➖ (no hay binario Linux); queda 👀 **Source review** (la ejecuta un mantenedor) y el merge. Etiqueta actual del PR: `waiting on maintainer`, sin fallos; cuando se mergee aparecerá en `https://rustyard.store/apps/traypop/`;
-  - **Pruebas previas conservadas:** barra completa con red, telemetría, audio, reloj y multimedia SMTC; rueda/mute/arrastre y cambio de volumen externo reflejado por el worker; mezclador con dispositivos de salida/entrada y sesiones reales (`brave.exe`, `Mystify.exe`, etc.); panel de red con IP/puerta de enlace y **Copiar IP** verificado en el portapapeles; panel de rendimiento con CPU/RAM/GPU/VRAM y top 5 procesos; finalización de un proceso de prueba; calendario con navegación a enero 2027 y vuelta con *Hoy*; pausa/reanudación real vía SMTC; perfiles de volumen (55 % / 30 %), salida (G733 ↔ Realtek Digital Output) y refresco (360 Hz ↔ 120 Hz); modo pantalla completa; recarga en caliente, configuración inválida, `hide_tray` + salida limpia, Ctrl+C y pruebas previas de menú contextual.
+    - v0.1.0 check: Provenance ✅, Source commit ✅, Dependencies ✅, Red flags ✅, Publisher ➖ (account younger than 90 days), Build match ➖, VirusTotal ❌ (APEX, Cylance and DeepInstinct flagged the Inno Setup `.exe`: 3 of 63 engines; the limit is 2);
+    - v0.1.1 switched the manifest to the portable ZIP (`type = "zip"`, `asset_pattern = "traypop-*-windows-x86_64-portable.zip"`): **VirusTotal ✅ 0 of 64 engines**, Provenance ✅, Source commit ✅, Dependencies ✅, Red flags ✅, Build match ✅ (40 crates in the ZIP found in `Cargo.lock`), Publisher ➖, Sandbox ➖ (no Linux binary); Source review pending on a maintainer, PR label `waiting on maintainer`, no failures. Once merged it will be listed at `https://rustyard.store/apps/traypop/`;
+  - **Earlier tests kept:** full classic bar with network, telemetry, audio, clock and SMTC media; wheel/mute/drag and external volume changes reflected by the worker; mixer with real output/input devices and sessions (`brave.exe`, `Mystify.exe`, etc.); network panel with IP/gateway and **Copy IP** checked in the clipboard; performance panel with CPU/RAM/GPU/VRAM and top 5 processes plus ending a test process; calendar navigation to January 2027 and back with *Today*; real SMTC pause/resume; profiles for volume (55 % / 30 %), output (G733 ↔ Realtek Digital Output) and refresh rate (360 Hz ↔ 120 Hz); fullscreen mode; live reload, invalid config, `hide_tray` + clean exit, Ctrl+C and earlier context menu and tray-hiding tests.
 
-## Trabajo futuro
+## Roadmap
 
-- Multimonitor (`monitor = N`) para anclaje, hot zones y drawer; instancia única con mutex con nombre.
-- Zonas personalizables (posición/longitud) y editor visual; reordenar boxs arrastrando y botón *Restablecer ajustes* / borrar sidecar desde la UI.
-- Reducir el coste del sondeo de zonas (pausa adaptativa sin actividad de ratón) y validar el drawer en pantallas pequeñas o con DPI alto (scroll con contenido desbordado).
-- Temperatura GPU opcional (NVML/ADL) y selector de métricas de proceso (CPU/RAM/IO).
-- Scroll en el panel mezclador y de red clásicos para listas largas.
-- Selector de modo de pantalla completo (resolución + tasa) en perfiles.
-- Atajos de teclado globales opcionales para perfiles y para abrir Ajustes.
-- Sustituir la capa de render por Win32 + Direct2D si se quiere cumplir < 15 MB de RAM.
+- Multi-monitor (`monitor = N`) for anchoring, hot zones and the drawer; single instance via a named mutex.
+- Custom zones (position/length) and a visual editor; drag-and-drop box reordering; *Reset settings* / delete sidecar from the UI.
+- Lower hot zone polling cost (adaptive pause when the mouse is idle) and validate the drawer on small screens / high DPI (scrolling with overflowing content).
+- Optional GPU temperature (NVML/ADL) and process metric selection (CPU/RAM/IO).
+- Scrolling in the classic mixer and network panels for long lists.
+- Fullscreen mode selector (resolution + refresh rate) in profiles.
+- Optional global hotkeys for profiles and to open Settings.
+- Replace the rendering layer with Win32 + Direct2D to reach < 15 MB RAM.
 
-## Licencia
+## License
 
-[MIT](LICENSE) © 2026 roninwuajkja. El código fuente está en [github.com/roninwuajkja/traypop](https://github.com/roninwuajkja/traypop).
+[MIT](LICENSE) © 2026 roninwuajkja. Source code at [github.com/roninwuajkja/traypop](https://github.com/roninwuajkja/traypop).

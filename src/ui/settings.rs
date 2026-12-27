@@ -2,12 +2,15 @@
 
 use eframe::egui::{Align2, CornerRadius, Rect, Ui, pos2, vec2};
 
-use crate::config::{AnimationStyle, Config, Easing, HotZone, ModuleKind};
+use crate::config::{AnimationStyle, Config, Easing, HotZone, ModuleKind, UiLanguage};
+use crate::i18n::{Lang, tr};
 use crate::ui::theme::{Theme, body_font, display_font};
 use crate::ui::widgets::{self, BtnKind};
 
 #[derive(Debug, Default)]
 pub struct SettingsActions {
+    pub set_language: Option<UiLanguage>,
+    pub toggle_autostart: bool,
     pub toggle_hotzones: bool,
     pub toggle_zone: Option<HotZone>,
     pub set_thickness: Option<f32>,
@@ -22,12 +25,15 @@ pub struct SettingsActions {
     pub content_height: f32,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
     content_rect: Rect,
     theme: &Theme,
+    lang: Lang,
     cfg: &Config,
     scroll: f32,
+    autostart: bool,
 ) -> SettingsActions {
     let mut actions = SettingsActions::default();
     let painter = ui.painter().clone();
@@ -37,6 +43,99 @@ pub fn show(
     let mut y = content_rect.top() - scroll;
     let small_font = body_font((theme.label_size + 1.5).max(9.5));
     let section_font = display_font((theme.label_size + 1.0).max(9.0));
+    let yes_no = |on: bool| {
+        if on {
+            tr(lang, "Sí", "Yes")
+        } else {
+            tr(lang, "No", "No")
+        }
+    };
+
+    // ---------------------------------------------------------------------
+    // Aplicación: inicio con Windows e idioma
+    // ---------------------------------------------------------------------
+    painter.text(
+        pos2(left, y + 8.0),
+        Align2::LEFT_CENTER,
+        tr(lang, "APLICACIÓN", "APPLICATION"),
+        section_font.clone(),
+        Theme::fade(theme.muted, 0.95),
+    );
+    y += 24.0;
+
+    // Iniciar con Windows
+    painter.text(
+        pos2(left, y + 13.0),
+        Align2::LEFT_CENTER,
+        tr(lang, "Iniciar con Windows", "Start with Windows"),
+        body_font(12.0),
+        theme.text,
+    );
+    let startup_rect = Rect::from_min_size(pos2(right - 62.0, y), vec2(62.0, 26.0));
+    if widgets::button(
+        ui,
+        "set-autostart",
+        startup_rect,
+        yes_no(autostart),
+        theme,
+        if autostart {
+            BtnKind::ChipActive
+        } else {
+            BtnKind::Chip
+        },
+    )
+    .clicked()
+    {
+        actions.toggle_autostart = true;
+    }
+    y += 32.0;
+
+    // Idioma
+    painter.text(
+        pos2(left, y + 8.0),
+        Align2::LEFT_CENTER,
+        tr(lang, "Idioma", "Language"),
+        small_font.clone(),
+        Theme::fade(theme.muted, 0.95),
+    );
+    y += 18.0;
+    let mut x = left;
+    for (index, language) in UiLanguage::ALL.iter().enumerate() {
+        let label = language.label(lang);
+        let label_w = widgets::text_width(&painter, label, display_font(11.0)) + 20.0;
+        if x + label_w > right && x > left {
+            x = left;
+            y += 30.0;
+        }
+        let rect = Rect::from_min_size(pos2(x, y), vec2(label_w, 26.0));
+        let kind = if cfg.ui.language == *language {
+            BtnKind::ChipActive
+        } else {
+            BtnKind::Chip
+        };
+        if widgets::button(ui, ("set-language", index), rect, label, theme, kind).clicked() {
+            actions.set_language = Some(*language);
+        }
+        x += label_w + 6.0;
+    }
+    y += 30.0;
+    let auto_note = format!(
+        "{} ({})",
+        tr(
+            lang,
+            "Automático sigue el idioma de pantalla de Windows",
+            "Auto follows the Windows display language"
+        ),
+        lang.native_name()
+    );
+    painter.text(
+        pos2(left, y + 4.0),
+        Align2::LEFT_CENTER,
+        auto_note,
+        small_font.clone(),
+        Theme::fade(theme.muted, 0.8),
+    );
+    y += 22.0;
 
     // ---------------------------------------------------------------------
     // Zonas de apertura
@@ -44,7 +143,11 @@ pub fn show(
     painter.text(
         pos2(left, y + 8.0),
         Align2::LEFT_CENTER,
-        "ZONAS DE APERTURA (BORDES DE PANTALLA)",
+        tr(
+            lang,
+            "ZONAS DE APERTURA (BORDES DE PANTALLA)",
+            "HOT ZONES (SCREEN EDGES)",
+        ),
         section_font.clone(),
         Theme::fade(theme.muted, 0.95),
     );
@@ -54,7 +157,11 @@ pub fn show(
     painter.text(
         pos2(left, y + 13.0),
         Align2::LEFT_CENTER,
-        "Abrir al pasar el ratón por las zonas",
+        tr(
+            lang,
+            "Abrir al pasar el ratón por las zonas",
+            "Open when hovering the zones",
+        ),
         body_font(12.0),
         theme.text,
     );
@@ -63,7 +170,7 @@ pub fn show(
         ui,
         "set-hotzones-enabled",
         toggle_rect,
-        if cfg.hotzones.enabled { "Sí" } else { "No" },
+        yes_no(cfg.hotzones.enabled),
         theme,
         if cfg.hotzones.enabled {
             BtnKind::ChipActive
@@ -96,7 +203,7 @@ pub fn show(
         } else {
             BtnKind::Chip
         };
-        if widgets::button(ui, ("set-zone", index), rect, zone.label(), theme, kind).clicked() {
+        if widgets::button(ui, ("set-zone", index), rect, zone.label(lang), theme, kind).clicked() {
             actions.toggle_zone = Some(*zone);
         }
     }
@@ -112,7 +219,7 @@ pub fn show(
         right,
         y,
         theme,
-        "Grosor de la zona",
+        tr(lang, "Grosor de la zona", "Zone thickness"),
         &format!("{:.0} px", cfg.hotzones.thickness),
         thickness_frac,
     ) {
@@ -122,7 +229,11 @@ pub fn show(
     painter.text(
         pos2(left, y + 2.0),
         Align2::LEFT_CENTER,
-        "Ocultas la barra clásica; el panel se abre junto a la zona activada.",
+        tr(
+            lang,
+            "Ocultas la barra clásica; el panel se abre junto a la zona activada.",
+            "Hides the classic bar; the panel opens next to the active zone.",
+        ),
         small_font.clone(),
         Theme::fade(theme.muted, 0.8),
     );
@@ -134,7 +245,11 @@ pub fn show(
     painter.text(
         pos2(left, y + 8.0),
         Align2::LEFT_CENTER,
-        "ANIMACIÓN DE APERTURA Y CIERRE",
+        tr(
+            lang,
+            "ANIMACIÓN DE APERTURA Y CIERRE",
+            "OPEN / CLOSE ANIMATION",
+        ),
         section_font.clone(),
         Theme::fade(theme.muted, 0.95),
     );
@@ -143,7 +258,7 @@ pub fn show(
     painter.text(
         pos2(left, y + 13.0),
         Align2::LEFT_CENTER,
-        "Animación activada",
+        tr(lang, "Animación activada", "Animation enabled"),
         body_font(12.0),
         theme.text,
     );
@@ -152,7 +267,7 @@ pub fn show(
         ui,
         "set-anim-enabled",
         anim_toggle,
-        if cfg.animation.enabled { "Sí" } else { "No" },
+        yes_no(cfg.animation.enabled),
         theme,
         if cfg.animation.enabled {
             BtnKind::ChipActive
@@ -175,7 +290,7 @@ pub fn show(
         right,
         y,
         theme,
-        "Duración",
+        tr(lang, "Duración", "Duration"),
         &format!("{} ms", cfg.animation.duration_ms),
         duration_frac,
     ) {
@@ -186,14 +301,15 @@ pub fn show(
     painter.text(
         pos2(left, y + 8.0),
         Align2::LEFT_CENTER,
-        "Estilo",
+        tr(lang, "Estilo", "Style"),
         small_font.clone(),
         Theme::fade(theme.muted, 0.95),
     );
     y += 18.0;
     let mut x = left;
     for (index, style) in AnimationStyle::ALL.iter().enumerate() {
-        let label_w = widgets::text_width(&painter, style.label(), display_font(11.0)) + 20.0;
+        let label = style.label(lang);
+        let label_w = widgets::text_width(&painter, label, display_font(11.0)) + 20.0;
         if x + label_w > right && x > left {
             x = left;
             y += 30.0;
@@ -204,7 +320,7 @@ pub fn show(
         } else {
             BtnKind::Chip
         };
-        if widgets::button(ui, ("set-style", index), rect, style.label(), theme, kind).clicked() {
+        if widgets::button(ui, ("set-style", index), rect, label, theme, kind).clicked() {
             actions.set_style = Some(*style);
         }
         x += label_w + 6.0;
@@ -214,14 +330,15 @@ pub fn show(
     painter.text(
         pos2(left, y + 8.0),
         Align2::LEFT_CENTER,
-        "Curva",
+        tr(lang, "Curva", "Easing"),
         small_font.clone(),
         Theme::fade(theme.muted, 0.95),
     );
     y += 18.0;
     let mut x = left;
     for (index, easing) in Easing::ALL.iter().enumerate() {
-        let label_w = widgets::text_width(&painter, easing.label(), display_font(11.0)) + 20.0;
+        let label = easing.label(lang);
+        let label_w = widgets::text_width(&painter, label, display_font(11.0)) + 20.0;
         if x + label_w > right && x > left {
             x = left;
             y += 30.0;
@@ -232,7 +349,7 @@ pub fn show(
         } else {
             BtnKind::Chip
         };
-        if widgets::button(ui, ("set-easing", index), rect, easing.label(), theme, kind).clicked() {
+        if widgets::button(ui, ("set-easing", index), rect, label, theme, kind).clicked() {
             actions.set_easing = Some(*easing);
         }
         x += label_w + 6.0;
@@ -245,7 +362,11 @@ pub fn show(
     painter.text(
         pos2(left, y + 8.0),
         Align2::LEFT_CENTER,
-        "BOXS DE INFORMACIÓN (ORDEN Y VISIBILIDAD)",
+        tr(
+            lang,
+            "BOXS DE INFORMACIÓN (ORDEN Y VISIBILIDAD)",
+            "INFO BOXES (ORDER AND VISIBILITY)",
+        ),
         section_font.clone(),
         Theme::fade(theme.muted, 0.95),
     );
@@ -263,7 +384,7 @@ pub fn show(
         painter.text(
             pos2(row.left() + 10.0, row.center().y),
             Align2::LEFT_CENTER,
-            format!("{}. {}", index + 1, module.label()),
+            format!("{}. {}", index + 1, module.label(lang)),
             display_font(11.5),
             theme.text,
         );
@@ -324,7 +445,11 @@ pub fn show(
         painter.text(
             pos2(left, y + 8.0),
             Align2::LEFT_CENTER,
-            "Todas las boxs están añadidas.",
+            tr(
+                lang,
+                "Todas las boxs están añadidas.",
+                "All boxes are added.",
+            ),
             small_font.clone(),
             Theme::fade(theme.muted, 0.8),
         );
@@ -333,28 +458,21 @@ pub fn show(
         painter.text(
             pos2(left, y + 8.0),
             Align2::LEFT_CENTER,
-            "Añadir box:",
+            tr(lang, "Añadir box:", "Add box:"),
             small_font.clone(),
             Theme::fade(theme.muted, 0.95),
         );
         y += 20.0;
         let mut x = left;
         for (index, module) in missing.iter().enumerate() {
-            let label_w = widgets::text_width(&painter, module.label(), display_font(11.0)) + 22.0;
+            let label = module.label(lang);
+            let label_w = widgets::text_width(&painter, label, display_font(11.0)) + 22.0;
             if x + label_w > right && x > left {
                 x = left;
                 y += 30.0;
             }
             let rect = Rect::from_min_size(pos2(x, y), vec2(label_w, 26.0));
-            if widgets::button(
-                ui,
-                ("set-add", index),
-                rect,
-                module.label(),
-                theme,
-                BtnKind::Chip,
-            )
-            .clicked()
+            if widgets::button(ui, ("set-add", index), rect, label, theme, BtnKind::Chip).clicked()
             {
                 actions.add_module = Some(*module);
             }
@@ -367,7 +485,11 @@ pub fn show(
     painter.text(
         pos2(left, y + 8.0),
         Align2::LEFT_CENTER,
-        "Los cambios se aplican y guardan al instante.",
+        tr(
+            lang,
+            "Los cambios se aplican y guardan al instante.",
+            "Changes are applied and saved instantly.",
+        ),
         small_font.clone(),
         Theme::fade(theme.muted, 0.75),
     );

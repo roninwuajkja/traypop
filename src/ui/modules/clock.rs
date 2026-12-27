@@ -6,13 +6,16 @@ use chrono::{DateTime, Datelike as _, Local};
 use eframe::egui::{Align2, CornerRadius, Id, Rect, Response, Sense, Ui, pos2, vec2};
 
 use crate::config::ClockConfig;
+use crate::i18n::{Lang, tr};
 use crate::ui::theme::{Theme, body_font, display_font};
 
+#[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
     rect: Rect,
     panel_radius: f32,
     theme: &Theme,
+    lang: Lang,
     cfg: &ClockConfig,
     now: &DateTime<Local>,
 ) -> Response {
@@ -60,7 +63,7 @@ pub fn show(
         );
 
         if cfg.show_week {
-            let label = format!("S{:02}", now.iso_week().week());
+            let label = format!("{}{:02}", tr(lang, "S", "W"), now.iso_week().week());
             let galley =
                 painter.layout_no_wrap(label, display_font(theme.label_size), theme.accent);
             let chip_w = galley.size().x + 10.0;

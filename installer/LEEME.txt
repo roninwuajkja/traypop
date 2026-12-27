@@ -1,10 +1,52 @@
-traypop — panel desplegable para los bordes de Windows 11
-=========================================================
+traypop — slide-out panel for the edges of Windows 11
+=====================================================
 
-traypop ya está instalado en tu cuenta de usuario.
+ENGLISH
+-------
+traypop is installed for your user account.
+
+HOW TO USE IT
+At startup traypop stays HIDDEN: there is no bar and no tray icon.
+Move the mouse to one of these screen edges:
+
+  - top edge (left half or right half)
+  - left edge (upper half or lower half)
+  - right edge (upper half or lower half)
+
+The panel opens next to that zone with an animation; it closes by itself when
+the mouse leaves. Inside the panel: network, performance, audio, clock, media
+and profiles.
+
+  - Pin button (header): keeps the panel open even when the mouse leaves.
+  - Sliders button (header): Settings (zones, animation, boxes, language,
+    Start with Windows).
+  - Right click: menu (reload config, configure panel, open config.toml, quit).
+  - Mouse wheel inside the panel: scroll the boxes when they do not fit.
+
+The interface follows the Windows display language (Spanish or English); you
+can force a language in Settings. The classic always-visible taskbar bar can be
+enabled in Settings or with `enabled = false` in the [hotzones] section.
+
+FILES
+  - Program:        %LOCALAPPDATA%\Programs\traypop\traypop.exe
+  - Settings:       %APPDATA%\traypop\config.toml  (created on first start)
+  - UI overrides:   %APPDATA%\traypop\config.ui.toml
+  - Template:       %LOCALAPPDATA%\Programs\traypop\config.example.toml
+
+UNINSTALL
+Settings > Apps > Installed apps > traypop > Uninstall. This removes the
+program, the shortcuts, the autostart entry and %APPDATA%\traypop.
+
+NOTE
+The executable is not code-signed, so Windows SmartScreen may warn the first
+time ("More info" > "Run anyway"). Source code (MIT):
+https://github.com/roninwuajkja/traypop
+
+ESPAÑOL
+-------
+traypop se instala para tu cuenta de usuario.
 
 CÓMO SE USA
------------
 Al arrancar, traypop queda OCULTO: no verás ninguna barra ni icono.
 Pasa el ratón por uno de estos bordes de la pantalla:
 
@@ -12,38 +54,33 @@ Pasa el ratón por uno de estos bordes de la pantalla:
   - borde izquierdo (mitad superior o mitad inferior)
   - borde derecho (mitad superior o mitad inferior)
 
-El panel se abrirá junto a esa zona con una animación; al retirar el ratón
-se cerrará solo. Dentro del panel tienes red, rendimiento, audio, reloj,
-multimedia y perfiles.
+El panel se abre junto a esa zona con una animación; al retirar el ratón se
+cierra solo. Dentro: red, rendimiento, audio, reloj, multimedia y perfiles.
 
-  - Botón de ajustes (icono de deslizadores, arriba a la derecha): cambia
-    las zonas activas, el grosor, la animación y las boxs de información.
+  - Botón de pin (cabecera): mantiene el panel abierto aunque el ratón salga.
+  - Botón de sliders (cabecera): Ajustes (zonas, animación, boxs, idioma,
+    iniciar con Windows).
   - Clic derecho: menú (recargar configuración, configurar panel, abrir
     config.toml, salir).
   - Rueda dentro del panel: desplaza las boxs si no caben.
 
-MODO BARRA CLÁSICA
-------------------
-Si prefieres una barra siempre visible en la esquina inferior derecha,
-desactiva las zonas en Ajustes o pon `enabled = false` en la sección
-[hotzones] de tu configuración.
+La interfaz sigue el idioma de pantalla de Windows (español o inglés); puedes
+forzar el idioma en Ajustes. La barra clásica siempre visible se activa en
+Ajustes o con `enabled = false` en la sección [hotzones].
 
 ARCHIVOS
---------
   - Programa:        %LOCALAPPDATA%\Programs\traypop\traypop.exe
   - Configuración:   %APPDATA%\traypop\config.toml  (se crea al arrancar)
   - Ajustes de UI:   %APPDATA%\traypop\config.ui.toml
   - Plantilla:       %LOCALAPPDATA%\Programs\traypop\config.example.toml
 
 DESINSTALAR
------------
-Configuración de Windows > Aplicaciones > Aplicaciones instaladas > traypop >
-Desinstalar. Se eliminan el programa, los accesos directos y la carpeta de
-configuración %APPDATA%\traypop.
+Configuración > Aplicaciones > Aplicaciones instaladas > traypop > Desinstalar.
+Elimina el programa, los accesos directos, el inicio automático y
+%APPDATA%\traypop.
 
 NOTA
-----
 El ejecutable no está firmado con un certificado de código, así que Windows
 SmartScreen puede mostrar un aviso la primera vez ("Más información" >
-"Ejecutar de todas formas"). El código fuente es abierto (MIT) y las
-versiones se publican en https://github.com/roninwuajkja/traypop/releases
+"Ejecutar de todas formas"). Código fuente (MIT):
+https://github.com/roninwuajkja/traypop

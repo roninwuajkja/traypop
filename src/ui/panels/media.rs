@@ -2,6 +2,7 @@
 
 use eframe::egui::{Align2, Id, Rect, Sense, Stroke, Ui, pos2, vec2};
 
+use crate::i18n::{Lang, tr};
 use crate::state::MediaSnapshot;
 use crate::ui::icons;
 use crate::ui::panels;
@@ -19,14 +20,15 @@ pub fn show(
     ui: &mut Ui,
     panel_rect: Rect,
     theme: &Theme,
+    lang: Lang,
     snapshot: &MediaSnapshot,
 ) -> (bool, MediaActions) {
     let mut actions = MediaActions::default();
     let subtitle = if snapshot.available {
         let state = if snapshot.playing {
-            "Reproduciendo"
+            tr(lang, "Reproduciendo", "Playing")
         } else {
-            "En pausa"
+            tr(lang, "En pausa", "Paused")
         };
         if snapshot.source_app.is_empty() {
             format!("Windows Media Session · {state}")
@@ -36,14 +38,24 @@ pub fn show(
     } else {
         "Windows Media Session".to_owned()
     };
-    let (close, content) = panels::shell(ui, panel_rect, theme, "Multimedia", &subtitle);
+    let (close, content) = panels::shell(
+        ui,
+        panel_rect,
+        theme,
+        tr(lang, "Multimedia", "Media"),
+        &subtitle,
+    );
     let painter = ui.painter().clone();
 
     if !snapshot.available {
         painter.text(
             content.center(),
             Align2::CENTER_CENTER,
-            "No hay ninguna sesión de medios activa",
+            tr(
+                lang,
+                "No hay ninguna sesión de medios activa",
+                "No active media session",
+            ),
             body_font(12.0),
             Theme::fade(theme.muted, 0.85),
         );
@@ -64,7 +76,7 @@ pub fn show(
         theme.text,
     );
     let artist = if snapshot.artist.is_empty() {
-        "Artista desconocido"
+        tr(lang, "Artista desconocido", "Unknown artist")
     } else {
         snapshot.artist.as_str()
     };

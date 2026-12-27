@@ -2,6 +2,7 @@
 
 use eframe::egui::{Align2, CornerRadius, Rect, Stroke, StrokeKind, Ui, pos2, vec2};
 
+use crate::i18n::{Lang, tr};
 use crate::state::TelemetrySnapshot;
 use crate::ui::icons;
 use crate::ui::panels::{self, section_label};
@@ -17,6 +18,7 @@ pub fn show(
     ui: &mut Ui,
     panel_rect: Rect,
     theme: &Theme,
+    lang: Lang,
     snapshot: &TelemetrySnapshot,
 ) -> (bool, TelemetryActions) {
     let mut actions = TelemetryActions::default();
@@ -24,8 +26,12 @@ pub fn show(
         ui,
         panel_rect,
         theme,
-        "Rendimiento",
-        "CPU, memoria y GPU · procesos con más consumo",
+        tr(lang, "Rendimiento", "Performance"),
+        tr(
+            lang,
+            "CPU, memoria y GPU · procesos con más consumo",
+            "CPU, memory and GPU · busiest processes",
+        ),
     );
     let painter = ui.painter().clone();
 
@@ -33,11 +39,12 @@ pub fn show(
     let card_gap = 8.0;
     let card_w = (content.width() - card_gap * 3.0) / 4.0;
     let card_h = 72.0;
+    let unavailable = tr(lang, "no disponible", "unavailable");
     let cards: [(&str, String, String, Option<f32>); 4] = [
         (
             "CPU",
             format!("{:.0}%", snapshot.cpu_percent.clamp(0.0, 100.0)),
-            "uso del sistema".to_owned(),
+            tr(lang, "uso del sistema", "system usage").to_owned(),
             snapshot.available.then_some(snapshot.cpu_percent / 100.0),
         ),
         (
@@ -56,9 +63,9 @@ pub fn show(
                 .map(|v| format!("{v:.0}%"))
                 .unwrap_or_else(|| "—".to_owned()),
             if snapshot.gpu_percent.is_some() {
-                "motor 3D / más activo".to_owned()
+                tr(lang, "motor 3D / más activo", "busiest 3D engine").to_owned()
             } else {
-                "no disponible".to_owned()
+                unavailable.to_owned()
             },
             snapshot.gpu_percent.map(|v| v / 100.0),
         ),
@@ -69,9 +76,9 @@ pub fn show(
                 .map(|gb| format!("{gb:.1} GB"))
                 .unwrap_or_else(|| "—".to_owned()),
             if snapshot.vram_used_gb.is_some() {
-                "memoria dedicada usada".to_owned()
+                tr(lang, "memoria dedicada usada", "dedicated memory used").to_owned()
             } else {
-                "no disponible".to_owned()
+                unavailable.to_owned()
             },
             snapshot.vram_used_gb.map(|gb| (gb / 16.0).clamp(0.0, 1.0)),
         ),
@@ -141,7 +148,7 @@ pub fn show(
         &painter,
         pos2(content.left(), processes_top),
         theme,
-        "PROCESOS CON MÁS CONSUMO",
+        tr(lang, "PROCESOS CON MÁS CONSUMO", "BUSIEST PROCESSES"),
     );
     let table_top = processes_top + 14.0;
     let header_font = display_font((theme.label_size - 0.2).max(7.8));
@@ -151,7 +158,7 @@ pub fn show(
     painter.text(
         pos2(content.left() + 10.0, table_top),
         Align2::LEFT_CENTER,
-        "PROCESO",
+        tr(lang, "PROCESO", "PROCESS"),
         header_font.clone(),
         Theme::fade(theme.muted, 0.9),
     );
@@ -181,7 +188,7 @@ pub fn show(
         painter.text(
             pos2(content.center().x, (rows_top + rows_bottom) * 0.5),
             Align2::CENTER_CENTER,
-            "Sin datos de procesos",
+            tr(lang, "Sin datos de procesos", "No process data"),
             body_font(11.5),
             Theme::fade(theme.muted, 0.85),
         );

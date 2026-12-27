@@ -245,3 +245,32 @@ pub fn trash(painter: &Painter, center: Pos2, size: f32, color: Color32) {
         painter.line_segment([p(x, -0.02), p(x, 0.22)], stroke);
     }
 }
+
+/// Icono de chincheta ("pin"): relleno cuando el panel está anclado, contorno si no.
+pub fn pin(painter: &Painter, center: Pos2, size: f32, filled: bool, color: Color32) {
+    let s = size;
+    let p = |x: f32, y: f32| pos2(center.x + x * s, center.y + y * s);
+    let stroke_w = (s * 0.085).max(1.4);
+    let head = Rect::from_min_max(p(-0.40, -0.44), p(0.40, -0.26));
+    let body = vec![
+        p(-0.17, -0.26),
+        p(0.17, -0.26),
+        p(0.36, 0.16),
+        p(-0.36, 0.16),
+    ];
+    if filled {
+        painter.rect_filled(head, s * 0.06, color);
+        painter.add(Shape::convex_polygon(body, color, Stroke::NONE));
+    } else {
+        painter.rect_stroke(
+            head,
+            s * 0.06,
+            Stroke::new(stroke_w, color),
+            StrokeKind::Inside,
+        );
+        let mut outline = body.clone();
+        outline.push(body[0]);
+        painter.line(outline, Stroke::new(stroke_w, color));
+    }
+    painter.line_segment([p(0.0, 0.16), p(0.0, 0.46)], Stroke::new(stroke_w, color));
+}
